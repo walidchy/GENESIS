@@ -1,0 +1,73 @@
+/**
+ * Typed HTTP client for the GENESIS REST API.
+ *
+ * All requests go to the same origin under /api/v1; in development Vite proxies them to the
+ * backend (see vite.config.ts). Errors use the backend's envelope
+ * `{"error": {"code", "message", "details"}}` and surface as {@link ApiError}.
+ */
+import type { HealthResponse } from '../types/api';
+
+export const API_BASE = '/api/v1';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+interface ErrorEnvelope {
+  error?: { code?: string; message?: string; details?: unknown };
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init.body && !(init.body instanceof FormData)
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...init.headers,
+      },
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
+    throw new ApiError(0, 'network_error', 'The GENESIS backend is not reachable.', cause);
+  }
+
+  if (response.status === 204) return undefined as T;
+  const text = await response.text();
+  const body: unknown = text ? safeJson(text) : undefined;
+  if (!response.ok) {
+    const envelope = (body ?? {}) as ErrorEnvelope;
+    throw new ApiError(
+      response.status,
+      envelope.error?.code ?? 'http_error',
+      envelope.error?.message ?? `Request failed with status ${response.status}`,
+      envelope.error?.details,
+    );
+  }
+  return body as T;
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+export const api = {
+  health: (signal?: AbortSignal) => request<HealthResponse>('/health', { signal }),
+};
