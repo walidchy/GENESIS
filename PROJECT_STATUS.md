@@ -4,18 +4,34 @@ _Last updated: 2026-12-23_
 
 ## Current milestone
 
-**Milestone 0 — Project foundation** (in progress)
+**Milestone 1 — Living world** (in progress). Milestone 0 is complete.
 
 ## Completed features
 
-- Repository initialized as a standalone git repository with remote
-  `https://github.com/walidchy/GENESIS.git`.
-- Repository conventions (`.gitignore`, `.gitattributes`, `.editorconfig`), MIT license.
-- Persistent session context (`CLAUDE.md`) and milestone checklist (`ROADMAP.md`).
+### Milestone 0 — foundation (verified)
+- Standalone git repository, conventions, MIT license, CI workflow.
+- Backend: FastAPI app factory, environment settings (`GENESIS_*`), consistent error envelope,
+  `GET /api/v1/health` with database status, SQLAlchemy + Alembic (SQLite default, PostgreSQL
+  via URL), automatic migrations on startup, safe static serving of the built frontend.
+- Engine groundwork: validated `SimulationConfig`, named PCG64 random streams, toroidal/closed
+  geometry, vectorized spatial hash grid.
+- Frontend: Vite + React 19 + strict TypeScript + Tailwind 4, design system, brand assets,
+  typed API client, backend status badge, routing, branded landing page.
+- Windows launcher (`Start-GENESIS.bat`) with tool/config/port checks and `-CheckOnly`.
+- Documentation: architecture overview, module boundaries, simulation loop, six ADRs,
+  design system, README, `.env.example`.
 
 ## Verified test results
 
-_None yet — no code has been written._
+| Suite | Command | Result (2026-12-23) |
+|---|---|---|
+| Backend | `python -m pytest -q` | 48 passed |
+| Backend lint | `ruff check .` + `ruff format --check .` | clean |
+| Frontend | `npm run test` | 14 passed |
+| Frontend static checks | `tsc -b`, `eslint .`, `prettier --check .` | clean |
+| Frontend build | `npm run build` | succeeds |
+| End-to-end (manual) | backend + Vite proxy, headless Edge screenshot | landing page shows "engine online v0.1.0", no console errors |
+| Launcher | `Start-GENESIS.bat -CheckOnly` | detects running instances; rejects a port owned by another program |
 
 ## Environment observed on the development machine
 
@@ -28,23 +44,28 @@ _None yet — no code has been written._
 
 ## Open issues
 
-- PostgreSQL credentials are unknown, so SQLite is the default development database.
+- PostgreSQL support is implemented through SQLAlchemy URLs but has only been verified with
+  SQLite (no PostgreSQL credentials available in this environment).
+- The Claude-in-Chrome extension was not connected; visual checks use headless Edge through
+  Playwright (`frontend/scripts/screenshot.mjs`).
 
 ## Known limitations
 
-- Nothing implemented yet beyond documentation.
+- No simulation is visible in the browser yet (Milestone 1).
 
 ## Technical debt
 
-- None yet.
+- `pytest` uses a project-local `--basetemp` because the system temp folder
+  `pytest-of-HP` is not writable on the development machine.
 
 ## Next recommended tasks
 
-1. Architecture documentation and backend scaffold.
-2. Frontend scaffold with design system.
-3. CI and Windows launcher.
+1. Environment: procedural biomes, obstacles, resources.
+2. Organisms: population arrays, sensors, controllers, physiology.
+3. Engine tick loop, metrics, headless CLI, live sessions and WebSocket streaming.
 
 ## Recent important decisions
 
 - GENESIS lives in its own repository nested in the Desktop folder; the surrounding Desktop
   repository (AutoSphere remote) is never touched.
+- SQLite is the default database; snapshots will be stored as files, not rows.

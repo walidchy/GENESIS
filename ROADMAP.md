@@ -4,17 +4,17 @@ Each milestone is a vertical slice. A box is ticked only after its acceptance cr
 verified (tests executed, behaviour inspected). See `PROJECT_STATUS.md` for evidence.
 
 ## Milestone 0 — Project foundation
-- [ ] Repository initialization, conventions, license
-- [ ] Architecture design documentation
-- [ ] Backend foundation (FastAPI, settings, health endpoint)
-- [ ] Database configuration (SQLAlchemy + Alembic, SQLite default, PostgreSQL optional)
-- [ ] Frontend foundation (Vite, React, TypeScript strict, Tailwind)
-- [ ] Design system and brand assets (logo, icon, favicon)
-- [ ] Frontend ↔ backend communication
-- [ ] Basic branded landing page
-- [ ] Initial CI (GitHub Actions)
-- [ ] Windows launcher (`Start-GENESIS.bat`)
-- [ ] CLAUDE.md, ROADMAP.md, PROJECT_STATUS.md, README
+- [x] Repository initialization, conventions, license
+- [x] Architecture design documentation
+- [x] Backend foundation (FastAPI, settings, health endpoint)
+- [x] Database configuration (SQLAlchemy + Alembic, SQLite default, PostgreSQL optional)
+- [x] Frontend foundation (Vite, React, TypeScript strict, Tailwind)
+- [x] Design system and brand assets (logo, icon, favicon)
+- [x] Frontend ↔ backend communication
+- [x] Basic branded landing page
+- [x] Initial CI (GitHub Actions)
+- [x] Windows launcher (`Start-GENESIS.bat`)
+- [x] CLAUDE.md, ROADMAP.md, PROJECT_STATUS.md, README
 
 **Acceptance:** project starts locally; frontend talks to backend; initial tests pass; setup is
 documented; git repository is clean.
