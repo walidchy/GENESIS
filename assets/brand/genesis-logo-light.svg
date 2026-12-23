@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 64" width="660" height="128">
+  <title>GENESIS logo (for light backgrounds)</title>
+  <path d="M48.85 17.86 A22 22 0 1 0 53.79 35.06" fill="none" stroke="#0f7d72" stroke-width="5" stroke-linecap="round"/>
+  <path d="M53.79 35.06 C47.5 35.6 45.5 29.2 39.5 31.6" fill="none" stroke="#3fa64e" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M53.4 31.2 C47.4 30.4 45.6 36.6 39.6 34.6" fill="none" stroke="#0f7d72" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="32" cy="33" r="5" fill="#14a898"/>
+  <text x="76" y="42" fill="#0a111b" font-family="Fraunces, Georgia, 'Times New Roman', serif" font-size="30" font-weight="500" letter-spacing="9">GENESIS</text>
+</svg>
