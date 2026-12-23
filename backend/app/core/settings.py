@@ -36,6 +36,9 @@ class Settings(BaseSettings):
         default=None,
         description="SQLAlchemy URL. Defaults to SQLite inside data_dir.",
     )
+    auto_migrate: bool = Field(
+        default=True, description="Apply Alembic migrations when the API starts."
+    )
     cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://127.0.0.1:5173",
