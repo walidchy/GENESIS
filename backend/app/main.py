@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import register_error_handlers
 from app.api.routes import health
+from app.api.spa import mount_frontend
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.persistence.db import Database
@@ -64,6 +65,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
+    # Must be registered last: its catch-all route would otherwise shadow API routes.
+    if settings.frontend_dist is not None:
+        mount_frontend(app, settings.frontend_dist)
     return app
 
 
