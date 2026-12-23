@@ -1,1 +1,149 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+/*
+ * GENESIS design tokens.
+ *
+ * abyss   — deep charcoal/blue surfaces (the "dark water" the organisms live in)
+ * mist    — text and quiet UI
+ * lumen   — bioluminescent cyan: primary actions, live data, selection
+ * moss    — organic green: growth, births, healthy states
+ * iris    — subtle violet: neural/AI elements, secondary accents
+ * ember   — warm amber/orange: hazards, warnings, heat
+ * alarm   — critical red: deaths, errors, extinction
+ *
+ * Colour encodes meaning; it is never decorative only.
+ */
+@theme {
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  --color-abyss-950: #04070c;
+  --color-abyss-900: #070c14;
+  --color-abyss-850: #0a111b;
+  --color-abyss-800: #0e1724;
+  --color-abyss-700: #15212f;
+  --color-abyss-600: #1d2b3c;
+  --color-abyss-500: #2a3b50;
+  --color-abyss-400: #3c5068;
+
+  --color-mist-50: #f2f7fb;
+  --color-mist-100: #e3ebf3;
+  --color-mist-200: #c9d5e1;
+  --color-mist-300: #a9b8c8;
+  --color-mist-400: #8597ab;
+  --color-mist-500: #657790;
+
+  --color-lumen-200: #b9fbf3;
+  --color-lumen-300: #8ff7ea;
+  --color-lumen-400: #4fe9d8;
+  --color-lumen-500: #22d3c0;
+  --color-lumen-600: #14a898;
+  --color-lumen-700: #0f7d72;
+
+  --color-moss-300: #b5f0a8;
+  --color-moss-400: #8fe388;
+  --color-moss-500: #5fcf6b;
+  --color-moss-600: #3fa64e;
+
+  --color-iris-300: #cbc2ff;
+  --color-iris-400: #a99bff;
+  --color-iris-500: #8b7cf6;
+  --color-iris-600: #6d5ce0;
+
+  --color-ember-300: #ffd29a;
+  --color-ember-400: #ffb15e;
+  --color-ember-500: #ff8a3d;
+
+  --color-alarm-400: #ff7a90;
+  --color-alarm-500: #ff4d6d;
+
+  --shadow-glow: 0 0 24px -4px rgb(79 233 216 / 0.45);
+  --shadow-panel: 0 12px 40px -12px rgb(0 0 0 / 0.6);
+
+  --animate-breathe: breathe 4.5s ease-in-out infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 currentColor;
+    }
+    50% {
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-abyss-900 text-mist-100 font-sans antialiased;
+    font-feature-settings: 'ss01', 'tnum';
+  }
+
+  ::selection {
+    @apply bg-lumen-500/30 text-mist-50;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-lumen-400;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-abyss-500) transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Glass-like research panel used across the workspace. */
+  .panel {
+    @apply rounded-xl border border-abyss-600/70 bg-abyss-850/85 shadow-[var(--shadow-panel)] backdrop-blur-md;
+  }
+
+  .eyebrow {
+    @apply font-mono text-[0.68rem] tracking-[0.22em] text-mist-400 uppercase;
+  }
+
+  .data {
+    @apply font-mono tabular-nums;
+  }
+}
