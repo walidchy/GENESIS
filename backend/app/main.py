@@ -7,6 +7,9 @@ Run locally with::
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,6 +17,7 @@ from app.api.errors import register_error_handlers
 from app.api.routes import health
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
+from app.persistence.db import Database
 from app.version import __version__
 
 API_PREFIX = "/api/v1"
@@ -23,6 +27,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """Build a configured application. Tests pass their own ``Settings``."""
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        assert settings.database_url is not None
+        database = Database(settings.database_url)
+        if settings.auto_migrate:
+            database.migrate()
+        app.state.db = database
+        try:
+            yield
+        finally:
+            database.dispose()
 
     app = FastAPI(
         title="GENESIS API",
@@ -34,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
         redoc_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = settings
 
