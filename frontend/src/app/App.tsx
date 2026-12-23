@@ -1,4 +1,5 @@
 import { GenesisMark, GenesisWordmark } from '../components/brand/GenesisMark';
+import { BackendStatus } from '../features/system/BackendStatus';
 
 export function App() {
   return (
@@ -8,6 +9,7 @@ export function App() {
         <h1 className="text-5xl">
           <GenesisWordmark />
         </h1>
+        <BackendStatus />
       </div>
     </main>
   );
