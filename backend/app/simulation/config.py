@@ -1,0 +1,232 @@
+"""Validated simulation configuration.
+
+The configuration is the single source of truth for an experiment: together with the seed and
+the sequence of external events it fully determines a run. Every field carries a description
+and bounds; the API exposes the JSON schema so the Experiment Studio can render forms and
+explain each parameter.
+
+Units: distances are *world units* (u), time is *ticks*, energy is *energy units* (EU).
+These are abstract simulation units, not physical ones.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+BoundaryMode = Literal["closed", "wrap"]
+BiomeLayout = Literal["procedural", "uniform", "bands"]
+BiomeKey = Literal["grassland", "forest", "desert", "wetland", "frozen", "volcanic"]
+ControllerKind = Literal["random", "rule", "neural"]
+
+CONFIG_VERSION = 1
+
+
+class ConfigModel(BaseModel):
+    """Base model: unknown keys are rejected so typos never pass silently."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class WorldConfig(ConfigModel):
+    width: float = Field(1000.0, ge=200, le=5000, description="World width in world units.")
+    height: float = Field(1000.0, ge=200, le=5000, description="World height in world units.")
+    boundary: BoundaryMode = Field(
+        "closed",
+        description=(
+            "'closed': edges are walls that organisms bump into. "
+            "'wrap': a torus — leaving one edge re-enters at the opposite edge."
+        ),
+    )
+    biome_layout: BiomeLayout = Field(
+        "procedural",
+        description=(
+            "'procedural': biomes from seeded fractal noise. 'uniform': one biome everywhere "
+            "(controlled experiments). 'bands': cold north → temperate → hot south."
+        ),
+    )
+    uniform_biome: BiomeKey = Field("grassland", description="Biome used by the uniform layout.")
+    terrain_cell_size: float = Field(
+        20.0, ge=5, le=200, description="Resolution of the biome/temperature grid (u per cell)."
+    )
+    terrain_scale: float = Field(
+        320.0, ge=50, le=5000, description="Typical size of biome patches (noise period, u)."
+    )
+    base_temperature: float = Field(
+        18.0, ge=-30, le=50, description="Mean temperature of the world (abstract degrees)."
+    )
+    temperature_spread: float = Field(
+        22.0,
+        ge=0,
+        le=80,
+        description="Temperature difference between the coldest and hottest regions.",
+    )
+    obstacle_count: int = Field(8, ge=0, le=200, description="Number of circular rocks.")
+    obstacle_radius_min: float = Field(14.0, ge=2, le=200, description="Smallest rock radius (u).")
+    obstacle_radius_max: float = Field(42.0, ge=2, le=400, description="Largest rock radius (u).")
+
+    @model_validator(mode="after")
+    def _check_ranges(self) -> WorldConfig:
+        if self.obstacle_radius_min > self.obstacle_radius_max:
+            raise ValueError("obstacle_radius_min must not exceed obstacle_radius_max")
+        return self
+
+
+class ResourceConfig(ConfigModel):
+    initial_food: int = Field(500, ge=0, le=20000, description="Food pellets at tick 0.")
+    max_food: int = Field(
+        1200, ge=1, le=50000, description="Carrying capacity K of the food field (pellets)."
+    )
+    regen_rate: float = Field(
+        3.0,
+        ge=0,
+        le=500,
+        description=(
+            "Expected pellets spawned per tick when the field is empty. Spawning slows linearly "
+            "as the pellet count approaches max_food: λ = regen_rate · (1 − F/K)."
+        ),
+    )
+    food_energy: float = Field(30.0, gt=0, le=1000, description="Energy in one plant pellet (EU).")
+    food_radius: float = Field(2.5, gt=0, le=20, description="Pellet radius for contact (u).")
+
+
+class FounderTraits(ConfigModel):
+    """Phenotype of the founding population; founders vary around these values."""
+
+    size: float = Field(1.0, ge=0.5, le=2.0, description="Body size (relative).")
+    max_speed: float = Field(2.0, ge=0.5, le=4.0, description="Maximum speed (u/tick).")
+    sensor_range: float = Field(60.0, ge=20, le=120, description="Sensing radius (u).")
+    metabolic_efficiency: float = Field(
+        0.5, ge=0, le=1, description="0 = fast pace of life, 1 = slow and frugal."
+    )
+    reproduction_threshold: float = Field(
+        0.6, ge=0.3, le=0.95, description="Energy fraction required before reproducing."
+    )
+    offspring_investment: float = Field(
+        0.4, ge=0.1, le=0.7, description="Fraction of current energy given to an offspring."
+    )
+    lifespan: float = Field(2500.0, ge=500, le=8000, description="Maximum age (ticks).")
+    thermal_optimum: float = Field(18.0, ge=-15, le=45, description="Preferred temperature.")
+    thermal_tolerance: float = Field(
+        8.0, ge=2, le=25, description="Temperature deviation tolerated without stress."
+    )
+    pigment: float = Field(0.5, ge=0, le=1, description="Neutral colour marker (no effect).")
+
+
+class MetabolismConfig(ConfigModel):
+    basal_rate: float = Field(
+        0.03, ge=0, le=5, description="Basal energy cost per tick of a size-1 organism (EU)."
+    )
+    movement_rate: float = Field(
+        0.01, ge=0, le=5, description="Movement cost coefficient: cost = c · size² · speed²."
+    )
+    sensor_rate: float = Field(
+        0.02, ge=0, le=5, description="Cost per tick of maintaining 100 u of sensor range."
+    )
+    speed_capacity_rate: float = Field(
+        0.004, ge=0, le=1, description="Cost per tick per unit of maximum speed capacity."
+    )
+    eat_attempt_cost: float = Field(
+        0.01, ge=0, le=5, description="Cost of an eat action in a tick (successful or not)."
+    )
+    thermal_rate: float = Field(
+        0.02, ge=0, le=5, description="Energy cost per tick per 5 degrees outside tolerance."
+    )
+    thermal_damage_rate: float = Field(
+        0.05, ge=0, le=10, description="Health damage per degree beyond 10° outside tolerance."
+    )
+    hazard_scale: float = Field(
+        1.0, ge=0, le=10, description="Multiplier applied to biome hazard damage."
+    )
+    health_regen: float = Field(0.05, ge=0, le=5, description="Health recovered per tick.")
+    health_regen_cost: float = Field(
+        0.1, ge=0, le=10, description="Energy spent per health point recovered."
+    )
+    handling_time: int = Field(
+        8,
+        ge=0,
+        le=200,
+        description="Ticks needed to digest a pellet before eating again (scaled by efficiency).",
+    )
+
+
+class OrganismConfig(ConfigModel):
+    initial_population: int = Field(100, ge=0, le=5000, description="Founders at tick 0.")
+    max_population: int = Field(
+        1000,
+        ge=1,
+        le=20000,
+        description=(
+            "Population cap. When reached, reproduction attempts are blocked and counted; "
+            "no organism is ever removed to enforce the cap."
+        ),
+    )
+    initial_energy: float = Field(
+        0.6, gt=0, le=1, description="Founder energy as a fraction of capacity."
+    )
+    controller: ControllerKind = Field(
+        "rule",
+        description=(
+            "'random': uniform random actions. 'rule': hand-written forager. "
+            "'neural': per-organism neural network (weights in the genome)."
+        ),
+    )
+    founder_spread: float = Field(
+        0.05,
+        ge=0,
+        le=0.5,
+        description="Std. deviation of founder genes around the template (normalized units).",
+    )
+    founders: FounderTraits = Field(default_factory=FounderTraits)
+    metabolism: MetabolismConfig = Field(default_factory=MetabolismConfig)
+    maturity_age: int = Field(
+        150, ge=0, le=10000, description="Base age before reproduction (scaled by efficiency)."
+    )
+    max_turn_rate: float = Field(
+        0.25, gt=0, le=3.14, description="Maximum turn per tick for size 1 (radians)."
+    )
+    acceleration: float = Field(
+        0.25, gt=0, le=1, description="Fraction of the speed difference closed per tick."
+    )
+
+
+class MetricsConfig(ConfigModel):
+    sample_interval: int = Field(10, ge=1, le=10000, description="Ticks between metric samples.")
+    diversity_sample_size: int = Field(
+        64, ge=2, le=2048, description="Organisms sampled for pairwise genetic distance."
+    )
+
+
+class SimulationConfig(ConfigModel):
+    config_version: int = Field(CONFIG_VERSION, description="Schema version of this config.")
+    name: str = Field("Untitled world", max_length=120)
+    seed: int = Field(42, ge=0, le=2**32 - 1, description="Master random seed.")
+    max_ticks: int | None = Field(
+        None, ge=1, le=10_000_000, description="Stop automatically after this many ticks."
+    )
+    world: WorldConfig = Field(default_factory=WorldConfig)
+    resources: ResourceConfig = Field(default_factory=ResourceConfig)
+    organisms: OrganismConfig = Field(default_factory=OrganismConfig)
+    metrics: MetricsConfig = Field(default_factory=MetricsConfig)
+
+    @model_validator(mode="after")
+    def _check_population(self) -> SimulationConfig:
+        if self.organisms.initial_population > self.organisms.max_population:
+            raise ValueError("initial_population must not exceed max_population")
+        return self
+
+    def with_overrides(self, overrides: dict[str, Any]) -> SimulationConfig:
+        """Return a validated copy with nested overrides applied (``{"world": {"width": 800}}``)."""
+        merged = _deep_merge(self.model_dump(), overrides)
+        return SimulationConfig.model_validate(merged)
+
+
+def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    result = dict(base)
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = _deep_merge(result[key], value)
+        else:
+            result[key] = value
+    return result
