@@ -26,3 +26,18 @@ def test_environment_variables_override_defaults(
 def test_binds_to_localhost_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GENESIS_HOST", raising=False)
     assert Settings(_env_file=None).host == "127.0.0.1"
+
+
+def test_relative_paths_resolve_against_backend_dir(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.settings import BACKEND_DIR
+
+    monkeypatch.setenv("GENESIS_DATA_DIR", "../data-test")
+    monkeypatch.setenv("GENESIS_FRONTEND_DIST", "../frontend/dist")
+    settings = Settings(_env_file=None)
+    assert settings.data_dir == (BACKEND_DIR / "../data-test").resolve()
+    assert settings.frontend_dist == (BACKEND_DIR / "../frontend/dist").resolve()
+
+
+def test_empty_frontend_dist_disables_static_serving(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GENESIS_FRONTEND_DIST", "")
+    assert Settings(_env_file=None).frontend_dist is None
