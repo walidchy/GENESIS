@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -56,6 +56,22 @@ class Settings(BaseSettings):
         default=REPO_ROOT / "frontend" / "dist",
         description="Serve the built frontend from this directory when it exists.",
     )
+
+    @field_validator("data_dir", mode="before")
+    @classmethod
+    def _resolve_data_dir(cls, value: object) -> object:
+        if isinstance(value, str | Path) and str(value).strip():
+            path = Path(value)
+            return path if path.is_absolute() else (BACKEND_DIR / path).resolve()
+        return value
+
+    @field_validator("frontend_dist", mode="before")
+    @classmethod
+    def _resolve_frontend_dist(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None  # empty string disables serving the frontend
+        path = Path(value)  # type: ignore[arg-type]
+        return path if path.is_absolute() else (BACKEND_DIR / path).resolve()
 
     @model_validator(mode="after")
     def _default_database(self) -> Settings:
