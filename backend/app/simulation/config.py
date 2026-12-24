@@ -157,6 +157,28 @@ class MetabolismConfig(ConfigModel):
     )
 
 
+class NeuralConfig(ConfigModel):
+    """Architecture of the per-organism neural controller (used when controller='neural')."""
+
+    hidden: tuple[int, ...] = Field(
+        (12,),
+        description="Hidden layer sizes. Each organism's weights are inherited and mutated.",
+    )
+    weight_init_scale: float = Field(
+        0.8, gt=0, le=5, description="Std. deviation of initial founder weights."
+    )
+
+    @model_validator(mode="after")
+    def _check_hidden(self) -> NeuralConfig:
+        if not self.hidden:
+            raise ValueError("at least one hidden layer is required")
+        if any(h < 1 or h > 128 for h in self.hidden):
+            raise ValueError("each hidden layer must have between 1 and 128 units")
+        if len(self.hidden) > 4:
+            raise ValueError("at most four hidden layers")
+        return self
+
+
 class ReproductionConfig(ConfigModel):
     """How offspring are produced and how genomes change across generations."""
 
@@ -219,6 +241,7 @@ class OrganismConfig(ConfigModel):
     founders: FounderTraits = Field(default_factory=FounderTraits)
     metabolism: MetabolismConfig = Field(default_factory=MetabolismConfig)
     reproduction: ReproductionConfig = Field(default_factory=ReproductionConfig)
+    neural: NeuralConfig = Field(default_factory=NeuralConfig)
     maturity_age: int = Field(
         150, ge=0, le=10000, description="Base age before reproduction (scaled by efficiency)."
     )
