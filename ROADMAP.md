@@ -19,44 +19,45 @@ verified (tests executed, behaviour inspected). See `PROJECT_STATUS.md` for evid
 **Acceptance:** project starts locally; frontend talks to backend; initial tests pass; setup is
 documented; git repository is clean.
 
-## Milestone 1 — Living world
-- [ ] Deterministic fixed-timestep engine with explicit phases and named RNG streams
-- [ ] 2D world: dimensions, closed/wrap boundaries, procedural biomes, obstacles
-- [ ] Spatial hash grid (vectorized) for neighbourhood queries
-- [ ] Resource system with fertility-weighted regeneration
-- [ ] Organism movement, energy and metabolism with documented trade-offs
-- [ ] Aging and mortality with recorded causes
-- [ ] Random and rule-based controllers
-- [ ] Headless CLI runner
-- [ ] Live session: start, pause, resume, reset, step, speed
-- [ ] WebSocket streaming with sequence numbers and latest-frame backpressure
-- [ ] Basic real-time world visualization
+## Milestone 1 — Living world ✅ complete
+- [x] Deterministic fixed-timestep engine with explicit phases and named RNG streams
+- [x] 2D world: dimensions, closed/wrap boundaries, procedural biomes, obstacles
+- [x] Spatial hash grid (vectorized) for neighbourhood queries
+- [x] Resource system with fertility-weighted regeneration
+- [x] Organism movement, energy and metabolism with documented trade-offs
+- [x] Aging and mortality with recorded causes (`starvation`, `damage`, `old_age`)
+- [x] Random and rule-based controllers
+- [x] Headless CLI runner
+- [x] Live session: start, pause, resume, reset, step, speed
+- [x] WebSocket streaming with latest-frame backpressure (tick is the monotonic sequence)
+- [x] Basic real-time world visualization (Canvas 2D)
 
 **Acceptance:** organisms move and consume resources; energy changes correctly; organisms die;
-seeded runs are reproducible; no fake behaviour.
+seeded runs are reproducible; no fake behaviour. **Verified** — see PROJECT_STATUS.md.
 
-## Milestone 2 — Genetics and reproduction
-- [ ] Gene registry with valid ranges; genotype → phenotype expression
-- [ ] Asexual reproduction with energy cost, maturity, cooldown and population cap
-- [ ] Mutation operators (Gaussian, reset, weight perturbation) with bounds
-- [ ] Inheritance and lineage registry (parents, generations, causes of death)
-- [ ] Genetic diversity metrics (trait variance, sampled pairwise distance, lineage diversity)
-- [ ] Population analytics and organism inspector
+## Milestone 2 — Genetics and reproduction ✅ complete (inspector UI deferred)
+- [x] Gene registry with valid ranges; genotype → phenotype expression
+- [x] Asexual reproduction with energy cost, maturity, cooldown and population cap
+- [x] Mutation operators (Gaussian drift, reset, neural-weight perturbation) with bounds
+- [x] Inheritance and lineage (generations, lineage ids, recorded causes of death)
+- [x] Genetic diversity metrics (trait variance, sampled pairwise distance, lineage diversity)
+- [x] Population analytics — [ ] organism inspector UI (deferred to the frontend milestones)
 
 **Acceptance:** offspring inherit genomes; mutations obey probabilities and bounds;
-reproduction consumes energy; lineages evolve.
+reproduction consumes energy; lineages evolve. **Verified** — see PROJECT_STATUS.md.
 
-## Milestone 3 — Neural intelligence
-- [ ] NumPy MLP (configurable architecture, activations, deterministic init, serialization)
-- [ ] Sensor registry with normalized inputs; decoded action outputs
-- [ ] Neuroevolution through inheritance + mutation
-- [ ] Baselines: random, rule-based, fixed random-weight neural, evolved neural
+## Milestone 3 — Neural intelligence 🟡 core complete
+- [x] NumPy MLP (configurable architecture, activations, deterministic init, inherited weights)
+- [x] Sensor registry with normalized inputs; decoded action outputs (turn, throttle, eat)
+- [x] Neuroevolution through inheritance + mutation
+- [x] Baselines available as controllers: random, rule-based, neural
 - [ ] Controlled evolutionary optimization mode (explicit fitness, selection, elitism)
 - [ ] Neural network inspector with real activations; two-organism comparison
 - [ ] Multi-seed controller comparison experiments
 
-**Acceptance:** neural outputs drive actions; weights are inherited and mutated; visualized
-activations equal computed ones; baseline comparisons are reproducible.
+**Acceptance (core):** neural outputs drive actions; weights are inherited and mutated — **verified**
+in a running `neural-minds` session. The optimization mode, activation inspector and multi-seed
+comparisons remain to build.
 
 ## Milestone 4 — Premium simulation experience
 - [ ] Procedural instanced organisms, terrain, resource particles
@@ -71,7 +72,7 @@ activations equal computed ones; baseline comparisons are reproducible.
 no resource leaks on repeated navigation.
 
 ## Milestone 5 — Experiment Studio
-- [ ] Ten curated presets with scientific questions and suggested metrics
+- [x] Ten curated presets with scientific questions (each preset carries its research question)
 - [ ] Environmental events (scheduled and manual) recorded on the timeline
 - [ ] Schema-driven parameter editor with validation and descriptions
 - [ ] Persistence of experiments, runs, metrics, events, organism summaries
