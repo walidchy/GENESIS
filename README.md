@@ -8,16 +8,36 @@ GENESIS simulates autonomous digital organisms that live in a 2D ecosystem. Each
 heritable genome, a sensory system, an energy budget and a controller (rule-based or a small
 neural network whose weights are part of the genome). Organisms forage, compete, reproduce with
 mutation and die; populations adapt — or go extinct — under the pressure of their environment.
-Researchers configure worlds, run multi-seed experiments, inspect neural activity and lineages,
-apply inferential statistics, replay history and branch alternative timelines.
 
 > GENESIS does not create life or conscious entities. Organisms are simplified computational
 > models inspired by living systems; every observed behaviour comes from implemented rules.
 
+<p align="center">
+  <img src="docs/screenshots/hero-first-life.png" alt="A live GENESIS simulation: organisms foraging across a biome world" width="860" />
+  <br/>
+  <em>A live run — organisms (coloured by energy) cluster on food patches and avoid obstacles. Nothing here is scripted; the clustering is foraging under the rules.</em>
+</p>
+
+## What works today
+
+- A **deterministic engine** (same seed ⇒ identical state hash): procedural biomes, a regrowing
+  food field, metabolism, sensing, aging and death with recorded causes.
+- **Genetics & evolution**: heritable genomes, mutation, asexual reproduction with a population
+  cap, lineage tracking and three diversity metrics.
+- **Neural minds**: a batched per-organism MLP whose weights are inherited and mutated, so brains
+  evolve across generations.
+- A **live browser laboratory**: pick one of ten presets, play/pause/step, change speed, and watch
+  population, births, deaths, generations and diversity update in real time over a WebSocket.
+- A **headless CLI** for reproducible runs without a browser.
+
+Still to come (see [`ROADMAP.md`](ROADMAP.md)): run snapshots & replay, multi-seed statistics
+validated against SciPy, a premium WebGL view, and within-lifetime learning.
+
 ## Status
 
-Active development — see [`PROJECT_STATUS.md`](PROJECT_STATUS.md) for verified results and
-[`ROADMAP.md`](ROADMAP.md) for the milestone checklist.
+Active development — Milestones 0–2 complete and Milestone 3 (neural) core complete. See
+[`PROJECT_STATUS.md`](PROJECT_STATUS.md) for verified results and measured performance, and
+[`ROADMAP.md`](ROADMAP.md) for the full milestone checklist.
 
 ## Architecture
 
@@ -43,11 +63,12 @@ decisions: [`docs/decisions`](docs/decisions/README.md).
 |---|---|
 | Engine | Python 3.11+, NumPy (vectorized structure-of-arrays), Pydantic configs |
 | API | FastAPI, WebSockets, SQLAlchemy 2, Alembic, SQLite (default) or PostgreSQL |
-| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, Three.js / React Three Fiber, Zustand, ECharts |
+| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, React Router, Canvas 2D rendering |
 | Quality | pytest + Hypothesis, Ruff, Vitest + Testing Library, ESLint, Prettier, Playwright, GitHub Actions |
 
 Runs on an ordinary laptop (developed on an Intel i5-12th gen, 16 GB RAM, no dedicated GPU).
-No paid APIs, cloud services or GPUs are required.
+No paid APIs, cloud services or GPUs are required. A WebGL/Three.js renderer is on the roadmap;
+the current visualization is dependency-free Canvas 2D.
 
 ## Installation (Windows)
 
@@ -90,6 +111,22 @@ cd frontend; npm run lint; npm run typecheck; npm run test; npm run build
 ```
 
 CI runs the same checks on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+## Experiment presets
+
+Ten curated worlds, each posing a question answered by the run rather than by a script:
+
+| `neural-minds` | `harsh-climate` | `archipelago` |
+|---|---|---|
+| ![neural minds](docs/screenshots/neural-minds.png) | ![harsh climate](docs/screenshots/harsh-climate.png) | ![archipelago](docs/screenshots/archipelago.png) |
+| Random brains, selected over generations | A temperature gradient across biome bands | Obstacles fragment the population |
+
+Run any preset headless, fully reproducible:
+
+```powershell
+cd backend
+.\.venv\Scripts\python -m app.cli run --preset neural-minds --ticks 2000 --seed 42
+```
 
 ## Scientific limitations
 
