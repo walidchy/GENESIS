@@ -151,6 +151,38 @@ class MetabolismConfig(ConfigModel):
     )
 
 
+class ReproductionConfig(ConfigModel):
+    """How offspring are produced and how genomes change across generations."""
+
+    cooldown: int = Field(
+        120, ge=0, le=10000, description="Ticks a parent must wait between reproductions."
+    )
+    reproduction_overhead: float = Field(
+        0.05,
+        ge=0,
+        le=0.5,
+        description="Extra energy fraction lost in the act, beyond what the offspring receives.",
+    )
+    gene_mutation_rate: float = Field(
+        0.12, ge=0, le=1, description="Probability each trait gene mutates when inherited."
+    )
+    gene_mutation_sigma: float = Field(
+        0.08, ge=0, le=1, description="Std. deviation of a Gaussian gene step (normalized units)."
+    )
+    gene_reset_prob: float = Field(
+        0.1,
+        ge=0,
+        le=1,
+        description="Fraction of gene mutations that resample uniformly instead of stepping.",
+    )
+    weight_mutation_rate: float = Field(
+        0.08, ge=0, le=1, description="Probability each neural weight is perturbed when inherited."
+    )
+    weight_mutation_sigma: float = Field(
+        0.15, ge=0, le=5, description="Std. deviation of a neural weight perturbation."
+    )
+
+
 class OrganismConfig(ConfigModel):
     initial_population: int = Field(100, ge=0, le=5000, description="Founders at tick 0.")
     max_population: int = Field(
@@ -180,6 +212,7 @@ class OrganismConfig(ConfigModel):
     )
     founders: FounderTraits = Field(default_factory=FounderTraits)
     metabolism: MetabolismConfig = Field(default_factory=MetabolismConfig)
+    reproduction: ReproductionConfig = Field(default_factory=ReproductionConfig)
     maturity_age: int = Field(
         150, ge=0, le=10000, description="Base age before reproduction (scaled by efficiency)."
     )
