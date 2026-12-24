@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { Link } from 'react-router';
+
 import { LINKS } from '../../app/links';
 import { GenesisMark, GenesisWordmark } from '../../components/brand/GenesisMark';
 import { BackendStatus } from '../system/BackendStatus';
@@ -82,13 +84,19 @@ export function LandingPage() {
             implemented rules — nothing is scripted to look alive.
           </p>
           <div className="flex flex-wrap items-center gap-4">
+            <Link
+              to="/world"
+              className="inline-flex h-12 items-center rounded-lg bg-lumen-400 px-6 font-medium text-abyss-950 shadow-[var(--shadow-glow)] transition-colors hover:bg-lumen-300"
+            >
+              Enter the live lab
+            </Link>
             <a
               href={LINKS.architecture}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-12 items-center rounded-lg bg-lumen-400 px-6 font-medium text-abyss-950 shadow-[var(--shadow-glow)] transition-colors hover:bg-lumen-300"
+              className="inline-flex h-12 items-center rounded-lg border border-abyss-500 px-6 text-mist-100 transition-colors hover:border-lumen-500/60"
             >
-              Explore the architecture
+              Architecture
             </a>
             <a
               href={LINKS.repository}
