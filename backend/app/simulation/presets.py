@@ -1,0 +1,142 @@
+"""Curated starting points, each a world with a scientific question to explore.
+
+A preset is a named, validated :class:`SimulationConfig` paired with the question it was built
+to probe. They give the CLI and the Experiment Studio a shelf of ready worlds — balanced,
+scarce, harsh, crowded, neural — without anyone editing raw parameters first.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.simulation.config import SimulationConfig
+
+
+@dataclass(frozen=True)
+class Preset:
+    slug: str
+    title: str
+    question: str
+    config: SimulationConfig
+
+
+def _config(seed: int = 42, **overrides) -> SimulationConfig:
+    return SimulationConfig.model_validate({"seed": seed, **overrides})
+
+
+_DEFS: tuple[Preset, ...] = (
+    Preset(
+        "first-life",
+        "First life",
+        "In a balanced world, does a founding population settle around a stable size?",
+        _config(
+            name="First life",
+            world={"width": 1000, "height": 1000, "obstacle_count": 8},
+            resources={"initial_food": 500, "max_food": 1200, "regen_rate": 4.0},
+            organisms={"initial_population": 120, "max_population": 1500, "controller": "rule"},
+        ),
+    ),
+    Preset(
+        "scarcity",
+        "Scarcity",
+        "When food is thin, how small a population can the world support?",
+        _config(
+            name="Scarcity",
+            resources={"initial_food": 150, "max_food": 300, "regen_rate": 1.5},
+            organisms={"initial_population": 150, "max_population": 1500, "controller": "rule"},
+        ),
+    ),
+    Preset(
+        "abundance",
+        "Abundance",
+        "With plentiful food, does the population grow until it hits the cap?",
+        _config(
+            name="Abundance",
+            resources={"initial_food": 900, "max_food": 3000, "regen_rate": 18.0},
+            organisms={"initial_population": 100, "max_population": 1200, "controller": "rule"},
+        ),
+    ),
+    Preset(
+        "harsh-climate",
+        "Harsh climate",
+        "Under a wide temperature gradient, do organisms concentrate in comfortable regions?",
+        _config(
+            name="Harsh climate",
+            world={"biome_layout": "bands", "base_temperature": 10.0, "temperature_spread": 60.0},
+            resources={"initial_food": 500, "max_food": 1400, "regen_rate": 6.0},
+        ),
+    ),
+    Preset(
+        "archipelago",
+        "Archipelago",
+        "Do many obstacles fragment the population and slow mixing between regions?",
+        _config(
+            name="Archipelago",
+            world={"obstacle_count": 90, "obstacle_radius_min": 18, "obstacle_radius_max": 60},
+            resources={"initial_food": 500, "max_food": 1400, "regen_rate": 6.0},
+        ),
+    ),
+    Preset(
+        "neural-minds",
+        "Neural minds",
+        "Starting from random brains, does selection improve foraging over generations?",
+        _config(
+            name="Neural minds",
+            resources={"initial_food": 600, "max_food": 1600, "regen_rate": 7.0},
+            organisms={"initial_population": 150, "max_population": 1500, "controller": "neural"},
+        ),
+    ),
+    Preset(
+        "torus",
+        "Torus",
+        "On a wrap-around world with no walls, how does spatial structure differ?",
+        _config(
+            name="Torus",
+            world={"boundary": "wrap", "obstacle_count": 10},
+            resources={"initial_food": 500, "max_food": 1300, "regen_rate": 6.0},
+        ),
+    ),
+    Preset(
+        "founder-bottleneck",
+        "Founder bottleneck",
+        "Can a handful of founders repopulate a world, and what happens to diversity?",
+        _config(
+            name="Founder bottleneck",
+            resources={"initial_food": 400, "max_food": 1200, "regen_rate": 7.0},
+            organisms={"initial_population": 10, "max_population": 1200, "controller": "rule"},
+        ),
+    ),
+    Preset(
+        "long-lived",
+        "Long-lived",
+        "When lifespans are long, does the age structure shift toward older organisms?",
+        _config(
+            name="Long-lived",
+            resources={"initial_food": 500, "max_food": 1400, "regen_rate": 6.0},
+            organisms={"founders": {"lifespan": 6000}, "initial_population": 100},
+        ),
+    ),
+    Preset(
+        "random-walk",
+        "Random walk",
+        "How does a population of purely random movers fare against foragers? (a baseline)",
+        _config(
+            name="Random walk",
+            resources={"initial_food": 600, "max_food": 1600, "regen_rate": 8.0},
+            organisms={"initial_population": 150, "max_population": 1500, "controller": "random"},
+        ),
+    ),
+)
+
+PRESETS: dict[str, Preset] = {preset.slug: preset for preset in _DEFS}
+
+
+def list_presets() -> list[Preset]:
+    return list(_DEFS)
+
+
+def get_preset(slug: str) -> Preset:
+    try:
+        return PRESETS[slug]
+    except KeyError as exc:
+        raise KeyError(f"unknown preset {slug!r}; choices: {sorted(PRESETS)}") from exc
