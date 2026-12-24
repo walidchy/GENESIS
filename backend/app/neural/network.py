@@ -83,3 +83,15 @@ def forward(weights: FloatArray, inputs: FloatArray, arch: Architecture) -> Floa
     if weights.shape[0] == 0:
         return np.empty((0, arch.outputs), dtype=np.float64)
     return activations(weights, inputs, arch)[-1]
+
+
+def mutate_weights(
+    weights: FloatArray, gen: np.random.Generator, rate: float, sigma: float
+) -> FloatArray:
+    """Neuroevolution step: perturb each inherited weight with probability ``rate`` by N(0, σ)."""
+    child = np.array(weights, dtype=np.float64, copy=True)
+    if child.size == 0:
+        return child
+    hit = gen.random(child.shape) < rate
+    child[hit] += gen.normal(0.0, sigma, size=child.shape)[hit]
+    return child
