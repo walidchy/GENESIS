@@ -91,6 +91,7 @@ def reproduce(
 
     columns = {
         "id": pop.allocate_ids(ready.size),
+        "lineage": pop.lineage[ready],
         "generation": pop.generation[ready] + 1,
         "parent": pop.id[ready],
         "birth_tick": np.full(ready.size, tick, dtype=np.int64),

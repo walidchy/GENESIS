@@ -27,6 +27,7 @@ BASE_RADIUS = 3.0  # body radius (u) of a size-1 organism
 # Per-organism scalar state carried through birth and death.
 _SCALARS: tuple[str, ...] = (
     "id",
+    "lineage",
     "generation",
     "parent",
     "birth_tick",
@@ -40,7 +41,7 @@ _SCALARS: tuple[str, ...] = (
     "handling",
     "repro_timer",
 )
-_INT_FIELDS = frozenset({"id", "generation", "parent", "birth_tick"})
+_INT_FIELDS = frozenset({"id", "lineage", "generation", "parent", "birth_tick"})
 
 
 class Population:
@@ -123,6 +124,7 @@ class Population:
             else np.asarray(weights, dtype=np.float64).reshape(n, -1)
         )
         pop.id = pop.allocate_ids(n)
+        pop.lineage = pop.id.copy()  # founders are their own lineage root
         pop.generation = np.zeros(n, dtype=np.int64)
         pop.parent = np.full(n, -1, dtype=np.int64)
         pop.birth_tick = np.zeros(n, dtype=np.int64)
