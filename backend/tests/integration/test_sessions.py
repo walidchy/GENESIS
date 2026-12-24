@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -90,11 +91,10 @@ def test_websocket_streams_world_then_frames(client: TestClient) -> None:
 
 
 def test_websocket_rejects_unknown_session(client: TestClient) -> None:
-    # Starlette raises on the 4404 close for a session that does not exist.
+    # The server closes with code 4404 for a session that does not exist, which the test client
+    # surfaces as a WebSocketDisconnect.
     with (
-        pytest.raises(Exception),
-        client.websocket_connect(  # noqa: B017
-            "/api/v1/sessions/missing/stream"
-        ) as ws,
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/api/v1/sessions/missing/stream") as ws,
     ):
         ws.receive_json()
