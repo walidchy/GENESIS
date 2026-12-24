@@ -115,6 +115,12 @@ class FounderTraits(ConfigModel):
 
 
 class MetabolismConfig(ConfigModel):
+    energy_capacity: float = Field(
+        100.0,
+        gt=0,
+        le=10000,
+        description="Maximum energy of a size-1 organism (EU); capacity scales with size².",
+    )
     basal_rate: float = Field(
         0.03, ge=0, le=5, description="Basal energy cost per tick of a size-1 organism (EU)."
     )
