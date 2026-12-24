@@ -5,6 +5,7 @@
  * backend (see vite.config.ts). Errors use the backend's envelope
  * `{"error": {"code", "message", "details"}}` and surface as {@link ApiError}.
  */
+import type { ControlRequest, Preset, SessionSummary, WorldSummary, Frame } from '../types/api';
 import type { HealthResponse } from '../types/api';
 
 export const API_BASE = '/api/v1';
@@ -70,4 +71,22 @@ function safeJson(text: string): unknown {
 
 export const api = {
   health: (signal?: AbortSignal) => request<HealthResponse>('/health', { signal }),
+  presets: (signal?: AbortSignal) => request<Preset[]>('/presets', { signal }),
+  createSession: (body: { preset?: string; config?: Record<string, unknown>; name?: string }) =>
+    request<SessionSummary>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
+  world: (id: string, signal?: AbortSignal) =>
+    request<WorldSummary>(`/sessions/${id}/world`, { signal }),
+  frame: (id: string, signal?: AbortSignal) => request<Frame>(`/sessions/${id}/frame`, { signal }),
+  control: (id: string, body: ControlRequest) =>
+    request<SessionSummary>(`/sessions/${id}/control`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteSession: (id: string) => request<void>(`/sessions/${id}`, { method: 'DELETE' }),
 };
+
+/** WebSocket URL for a session's live stream, on the current origin. */
+export function streamUrl(id: string): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${API_BASE}/sessions/${id}/stream`;
+}
