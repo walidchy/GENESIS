@@ -72,9 +72,7 @@ def express_matrix(genes: FloatArray) -> FloatArray:
     return _LO + np.asarray(genes, dtype=np.float64) * _SPAN
 
 
-def found(
-    gen: np.random.Generator, count: int, traits: FounderTraits, spread: float
-) -> FloatArray:
+def found(gen: np.random.Generator, count: int, traits: FounderTraits, spread: float) -> FloatArray:
     """Found ``count`` genomes scattered around a template by Gaussian noise of width ``spread``."""
     template = normalize(traits)
     if count == 0:

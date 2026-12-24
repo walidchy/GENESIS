@@ -18,8 +18,14 @@ def _pop(n: int, spread: float = 0.1) -> Population:
 
 
 def test_empty_population_is_all_zeros() -> None:
-    record = sample(Population(), food_count=12, tick=5, gen=RandomStreams(1)["analytics"],
-                    energy_capacity=100.0, diversity_sample_size=64)
+    record = sample(
+        Population(),
+        food_count=12,
+        tick=5,
+        gen=RandomStreams(1)["analytics"],
+        energy_capacity=100.0,
+        diversity_sample_size=64,
+    )
     assert record["population"] == 0
     assert record["food"] == 12
     assert record["lineages"] == 0

@@ -43,9 +43,7 @@ SENSOR_NAMES: tuple[str, ...] = (
 SENSOR_COUNT = len(SENSOR_NAMES)
 
 
-def _bearing(
-    heading: FloatArray, dx: FloatArray, dy: FloatArray
-) -> tuple[FloatArray, FloatArray]:
+def _bearing(heading: FloatArray, dx: FloatArray, dy: FloatArray) -> tuple[FloatArray, FloatArray]:
     relative = wrap_angle(np.arctan2(dy, dx) - heading)
     return np.sin(relative), np.cos(relative)
 
@@ -93,9 +91,7 @@ def sense(
 
     f_sin, f_cos, f_prox = _nearest(food_grid, pop.x, pop.y, sensor_range, pop.heading, None)
     self_idx = np.arange(n, dtype=np.int64)
-    n_sin, n_cos, _ = _nearest(
-        organism_grid, pop.x, pop.y, sensor_range, pop.heading, self_idx
-    )
+    n_sin, n_cos, _ = _nearest(organism_grid, pop.x, pop.y, sensor_range, pop.heading, self_idx)
 
     out[:, 0] = f_sin
     out[:, 1] = f_cos
