@@ -91,7 +91,10 @@ def test_websocket_streams_world_then_frames(client: TestClient) -> None:
 
 def test_websocket_rejects_unknown_session(client: TestClient) -> None:
     # Starlette raises on the 4404 close for a session that does not exist.
-    with pytest.raises(Exception), client.websocket_connect(  # noqa: B017
-        "/api/v1/sessions/missing/stream"
-    ) as ws:
+    with (
+        pytest.raises(Exception),
+        client.websocket_connect(  # noqa: B017
+            "/api/v1/sessions/missing/stream"
+        ) as ws,
+    ):
         ws.receive_json()

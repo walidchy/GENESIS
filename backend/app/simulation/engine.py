@@ -129,9 +129,7 @@ class Engine:
             self._move(pop, action)
             self._metabolize(pop, action, temperature, hazard, capacity)
             self._feed(pop, action, capacity)
-            born, blocked = reproduce(
-                pop, self.config, self.streams, self.geometry, self.tick + 1
-            )
+            born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
             self.born_total += born
             self.blocked_total += blocked
             self._die(pop)

@@ -21,9 +21,7 @@ FloatArray = NDArray[np.float64]
 KEY_TRAITS = ("size", "max_speed", "sensor_range", "metabolic_efficiency")
 
 
-def mean_pairwise_distance(
-    genes: FloatArray, gen: np.random.Generator, sample_size: int
-) -> float:
+def mean_pairwise_distance(genes: FloatArray, gen: np.random.Generator, sample_size: int) -> float:
     """Mean Euclidean distance between genomes over a random sub-sample (0 if fewer than two)."""
     n = genes.shape[0]
     if n < 2:
