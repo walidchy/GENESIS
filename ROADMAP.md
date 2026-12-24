@@ -14,7 +14,7 @@ verified (tests executed, behaviour inspected). See `PROJECT_STATUS.md` for evid
 - [x] Basic branded landing page
 - [x] Initial CI (GitHub Actions)
 - [x] Windows launcher (`Start-GENESIS.bat`)
-- [x] CLAUDE.md, ROADMAP.md, PROJECT_STATUS.md, README
+- [x] AGENTS.md, ROADMAP.md, PROJECT_STATUS.md, README
 
 **Acceptance:** project starts locally; frontend talks to backend; initial tests pass; setup is
 documented; git repository is clean.

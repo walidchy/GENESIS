@@ -1,4 +1,4 @@
-# CLAUDE.md — persistent context for coding sessions
+# AGENTS.md — persistent context for coding sessions
 
 Read this file, `PROJECT_STATUS.md` and `ROADMAP.md` before changing anything.
 

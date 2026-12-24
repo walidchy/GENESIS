@@ -7,5 +7,5 @@ All notable changes to GENESIS are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Repository conventions, MIT license, persistent session context (`CLAUDE.md`),
+- Repository conventions, MIT license, persistent session context (`AGENTS.md`),
   roadmap and project status tracking.
