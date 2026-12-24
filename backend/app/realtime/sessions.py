@@ -96,6 +96,10 @@ class Session:
 
     def unsubscribe(self, queue: asyncio.Queue) -> None:
         self._subscribers.discard(queue)
+        # A live session with no viewers should not keep burning CPU; pause it so an abandoned
+        # tab stops stepping. The next viewer can resume with play.
+        if not self._subscribers and self.status == "running":
+            self.pause()
 
     async def _broadcast(self) -> None:
         payload = frame(self.engine)
@@ -151,7 +155,7 @@ class SessionManager:
 
     def create(self, config: SimulationConfig, name: str | None = None) -> Session:
         if len(self._sessions) >= self._limit:
-            self._evict_stopped()
+            self._reclaim()
         session = Session(config, name)
         self._sessions[session.id] = session
         return session
@@ -169,10 +173,20 @@ class SessionManager:
         await session.stop()
         return True
 
-    def _evict_stopped(self) -> None:
+    def _reclaim(self) -> None:
+        """Drop idle sessions (no viewers) oldest-first until back under the limit.
+
+        Sessions keyed in insertion order, so iteration visits the oldest first. A session with
+        subscribers is kept; one without is abandoned (its viewer closed the tab without a clean
+        delete) and safe to remove. Marking it stopped lets any lingering loop exit.
+        """
         for sid, session in list(self._sessions.items()):
-            if session.status == "stopped" and not session._subscribers:
-                self._sessions.pop(sid, None)
+            if len(self._sessions) < self._limit:
+                break
+            if not session._subscribers:
+                removed = self._sessions.pop(sid, None)
+                if removed is not None:
+                    removed.status = "stopped"
 
     async def shutdown(self) -> None:
         for session in list(self._sessions.values()):
