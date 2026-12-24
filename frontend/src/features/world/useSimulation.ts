@@ -47,6 +47,11 @@ export function useSimulation(initialPreset = 'first-life'): Simulation {
   const socketRef = useRef<WebSocket | null>(null);
   const idRef = useRef<string | null>(null);
   const lastMetrics = useRef(0);
+  // Monotonic token: every session-open path (mount + preset change) claims the next value and
+  // commits its results only while it is still the latest. Without this, a slow default-session
+  // open could resolve after a preset switch and clobber idRef, leaving Play pointed at the wrong
+  // session (the watched world then sits paused at tick 0).
+  const requestRef = useRef(0);
 
   function connect(id: string) {
     socketRef.current?.close();
@@ -67,22 +72,35 @@ export function useSimulation(initialPreset = 'first-life'): Simulation {
     };
   }
 
-  async function openSession(slug: string) {
-    const previous = idRef.current;
+  // Shared by the mount effect and preset changes. `token` is captured by the caller; if a newer
+  // open has started by the time an await resolves, this one discards its throwaway session and
+  // bails without touching idRef or the socket.
+  async function startSession(slug: string, token: number, hydrate: boolean) {
     try {
       const created = await api.createSession({ preset: slug });
+      if (token !== requestRef.current) {
+        await api.deleteSession(created.id).catch(() => undefined);
+        return;
+      }
+      const backdrop = await api.world(created.id);
+      if (token !== requestRef.current) {
+        await api.deleteSession(created.id).catch(() => undefined);
+        return;
+      }
+      const replaced = idRef.current;
       idRef.current = created.id;
       frameRef.current = null;
-      const backdrop = await api.world(created.id);
       setSummary(created);
       setWorld(backdrop);
-      setMetrics(null);
+      if (hydrate) setMetrics(null);
       setError(null);
       connect(created.id);
+      if (replaced) await api.deleteSession(replaced).catch(() => undefined);
     } catch {
-      setError('The GENESIS backend is not reachable. Start it and reload.');
+      if (token === requestRef.current) {
+        setError('The GENESIS backend is not reachable. Start it and reload.');
+      }
     }
-    if (previous) await api.deleteSession(previous).catch(() => undefined);
   }
 
   useEffect(() => {
@@ -93,31 +111,16 @@ export function useSimulation(initialPreset = 'first-life'): Simulation {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const init = async () => {
-      try {
-        const created = await api.createSession({ preset: initialPreset });
-        const backdrop = await api.world(created.id);
-        if (!active) {
-          await api.deleteSession(created.id).catch(() => undefined);
-          return;
-        }
-        idRef.current = created.id;
-        setSummary(created);
-        setWorld(backdrop);
-        connect(created.id);
-      } catch {
-        if (active) setError('The GENESIS backend is not reachable. Start it and reload.');
-      }
-    };
-    void init();
+    const token = (requestRef.current += 1);
+    void startSession(initialPreset, token, false);
     return () => {
-      active = false;
+      requestRef.current += 1; // invalidate any open still in flight
       socketRef.current?.close();
       const id = idRef.current;
       idRef.current = null;
       if (id) void api.deleteSession(id).catch(() => undefined);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPreset]);
 
   function control(body: ControlRequest) {
@@ -131,7 +134,8 @@ export function useSimulation(initialPreset = 'first-life'): Simulation {
 
   function choosePreset(slug: string) {
     setPreset(slug);
-    void openSession(slug);
+    const token = (requestRef.current += 1);
+    void startSession(slug, token, true);
   }
 
   return {
