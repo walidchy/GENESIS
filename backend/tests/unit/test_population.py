@@ -55,6 +55,7 @@ def test_birth_appends_columns_and_allocates_ids() -> None:
     ids = pop.allocate_ids(4)
     columns = {
         "id": ids,
+        "lineage": pop.lineage[:4],
         "generation": np.ones(4, dtype=np.int64),
         "parent": pop.id[:4],
         "birth_tick": np.full(4, 50, dtype=np.int64),
