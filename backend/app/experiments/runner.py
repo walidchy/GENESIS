@@ -1,0 +1,293 @@
+"""Run an experiment headless: every (condition, seed) cell is one independent simulation.
+
+Cells run in worker processes, because the engine holds the interpreter lock while it steps.
+A cell is sent as JSON and answered as plain data, so nothing is pickled but text and dicts.
+The same spec gives the same results whatever the number of workers: each run depends only on
+its own config and seed, and results are returned in the spec's order.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import platform
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+from datetime import UTC, datetime
+from math import sqrt
+
+import numpy as np
+
+from app.analytics import stats
+from app.analytics.compare import compare_groups
+from app.analytics.distributions import t_ppf
+from app.analytics.metrics import KEY_TRAITS
+from app.experiments.outcomes import OUTCOMES, measure_all
+from app.experiments.spec import ExperimentSpec
+from app.simulation.config import SimulationConfig
+from app.simulation.engine import Engine
+from app.version import ENGINE_VERSION
+
+SERIES = ("population", "hunters", "food", "mean_pairwise_distance", *KEY_TRAITS)
+RESULT_VERSION = 1
+
+
+class Cancelled(Exception):
+    """The caller asked the experiment to stop before every run had finished."""
+
+
+def _series(history: list[dict], ticks: int, interval: int, points: int) -> dict[str, list]:
+    """The run on a fixed tick grid, so runs of one experiment line up sample by sample.
+
+    After an extinction the counts are 0 and the trait means are ``None``: a trait has no
+    value in an empty population.
+    """
+    grid = np.arange(0, ticks + 1, interval)
+    if grid.size > points:
+        grid = grid[np.unique(np.linspace(0, grid.size - 1, points).round().astype(int))]
+    by_tick = {record["tick"]: record for record in history}
+    columns: dict[str, list] = {"tick": [int(t) for t in grid], **{name: [] for name in SERIES}}
+    for tick in columns["tick"]:
+        record = by_tick.get(tick)
+        alive = record is not None and record["population"] > 0
+        for name in SERIES:
+            if name in KEY_TRAITS:
+                value = round(record["trait_means"][name], 5) if alive else None
+            elif record is None:
+                value = 0
+            else:
+                value = round(record[name], 5) if isinstance(record[name], float) else record[name]
+            columns[name].append(value)
+    return columns
+
+
+def run_once(payload: str) -> dict:
+    """Run one cell. ``payload`` is JSON: condition, seed, ticks, points and the full config."""
+    job = json.loads(payload)
+    config = SimulationConfig.model_validate(job["config"])
+    engine = Engine(config)
+    started = time.perf_counter()
+    extinct_at = None
+    for _ in range(job["ticks"]):
+        engine.step()
+        if len(engine.population) == 0 and not engine.queued_events:
+            extinct_at = engine.tick
+            break
+    seconds = time.perf_counter() - started
+    living = [record for record in engine.history if record["population"] > 0]
+    final = dict(engine.latest)
+    if final["tick"] != engine.tick:  # the last tick fell between two samples
+        final = {**final, "tick": engine.tick, "population": len(engine.population)}
+    run = {
+        "condition": job["condition"],
+        "seed": job["seed"],
+        "ticks": job["ticks"],
+        "ticks_run": engine.tick,
+        "extinct_at": extinct_at,
+        "state_hash": engine.state_hash(),
+        "seconds": round(seconds, 3),
+        "final": final,
+        "last_living": living[-1] if living else engine.history[0],
+        "series": _series(
+            engine.history, job["ticks"], config.metrics.sample_interval, job["points"]
+        ),
+    }
+    run["outcomes"] = measure_all(run)
+    del run["last_living"]
+    return run
+
+
+def default_workers(jobs: int) -> int:
+    """Leave two logical cores for the interface and the operating system."""
+    return max(1, min(jobs, (os.cpu_count() or 2) - 2))
+
+
+def _band(rows: list[list], confidence: float = 0.95) -> dict[str, list]:
+    """Mean and t confidence band across runs at each sample; ``None`` where undefined."""
+    mean, low, high = [], [], []
+    for column in zip(*rows, strict=True):
+        values = [v for v in column if v is not None]
+        if not values:
+            mean.append(None), low.append(None), high.append(None)
+            continue
+        m = sum(values) / len(values)
+        half = 0.0
+        if len(values) > 1:
+            sd = sqrt(sum((v - m) ** 2 for v in values) / (len(values) - 1))
+            half = t_ppf(0.5 + confidence / 2.0, len(values) - 1) * sd / sqrt(len(values))
+        mean.append(round(m, 4)), low.append(round(m - half, 4)), high.append(round(m + half, 4))
+    return {"mean": mean, "low": low, "high": high}
+
+
+def summarize(spec: ExperimentSpec, runs: list[dict]) -> list[dict]:
+    """Per condition: every outcome described across runs, and each series as a mean band."""
+    summary = []
+    for condition in spec.conditions:
+        mine = [run for run in runs if run["condition"] == condition.label]
+        summary.append(
+            {
+                "label": condition.label,
+                "overrides": condition.overrides,
+                "runs": len(mine),
+                "extinctions": sum(run["extinct_at"] is not None for run in mine),
+                "outcomes": {
+                    key: stats.describe([run["outcomes"][key] for run in mine]).to_dict()
+                    for key in OUTCOMES
+                },
+                "series": {
+                    "tick": mine[0]["series"]["tick"],
+                    **{name: _band([run["series"][name] for run in mine]) for name in SERIES},
+                },
+            }
+        )
+    return summary
+
+
+def run_experiment(
+    spec: ExperimentSpec,
+    workers: int | None = None,
+    on_progress: Callable[[int, int], None] | None = None,
+    cancel: threading.Event | None = None,
+    git_commit: str | None = None,
+) -> dict:
+    """Run every cell and return the full, self-describing result (JSON-ready).
+
+    Raises :class:`Cancelled` if ``cancel`` is set before the last run finishes.
+    """
+    cells = spec.configs()
+    payloads = [
+        json.dumps(
+            {
+                "condition": label,
+                "seed": seed,
+                "ticks": spec.ticks,
+                "points": spec.series_points,
+                "config": config.model_dump(mode="json"),
+            }
+        )
+        for label, seed, config in cells
+    ]
+    workers = default_workers(len(payloads)) if workers is None else max(1, workers)
+    started_at = datetime.now(UTC)
+    clock = time.perf_counter()
+    runs: list[dict | None] = [None] * len(payloads)
+    done = 0
+
+    def finished(index: int, run: dict) -> None:
+        nonlocal done
+        runs[index] = run
+        done += 1
+        if on_progress:
+            on_progress(done, len(payloads))
+
+    if workers == 1:
+        for index, payload in enumerate(payloads):
+            if cancel is not None and cancel.is_set():
+                raise Cancelled
+            finished(index, run_once(payload))
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            pending = {pool.submit(run_once, payload): i for i, payload in enumerate(payloads)}
+            while pending:
+                ready, _ = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
+                for future in ready:
+                    finished(pending.pop(future), future.result())
+                if cancel is not None and cancel.is_set():
+                    for future in pending:
+                        future.cancel()
+                    pool.shutdown(wait=True, cancel_futures=True)
+                    raise Cancelled
+
+    complete = [run for run in runs if run is not None]
+    return {
+        "result_version": RESULT_VERSION,
+        "spec": spec.model_dump(mode="json"),
+        "outcomes": {
+            key: {"label": o.label, "unit": o.unit, "description": o.description}
+            for key, o in OUTCOMES.items()
+        },
+        "runs": complete,
+        "conditions": summarize(spec, complete),
+        "provenance": {
+            "engine_version": ENGINE_VERSION,
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "platform": platform.platform(),
+            "git_commit": git_commit,
+            "workers": workers,
+            "started_at": started_at.isoformat(timespec="seconds"),
+            "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "wall_seconds": round(time.perf_counter() - clock, 2),
+            "run_seconds": round(sum(run["seconds"] for run in complete), 2),
+        },
+    }
+
+
+def outcome_values(result: dict, outcome: str) -> dict[str, list[float]]:
+    """``{condition: [one value per run, in seed order]}`` for one outcome."""
+    if outcome not in result["outcomes"]:
+        raise KeyError(f"unknown outcome {outcome!r}")
+    values: dict[str, list[float]] = {c["label"]: [] for c in result["conditions"]}
+    for run in result["runs"]:
+        values[run["condition"]].append(run["outcomes"][outcome])
+    return values
+
+
+def compare_outcome(result: dict, outcome: str, alpha: float = 0.05, paired: bool = False) -> dict:
+    """The guided comparison of one outcome across the conditions of a finished experiment."""
+    label = result["outcomes"][outcome]["label"].lower() if outcome in result["outcomes"] else ""
+    return compare_groups(outcome_values(result, outcome), label, alpha, paired)
+
+
+def compare_survival(result: dict) -> dict:
+    """Did the share of surviving runs differ between conditions? Chi-square on the counts."""
+    table = [
+        [condition["runs"] - condition["extinctions"], condition["extinctions"]]
+        for condition in result["conditions"]
+    ]
+    labels = [condition["label"] for condition in result["conditions"]]
+    report: dict = {"labels": labels, "columns": ["survived", "extinct"], "table": table}
+    survived, extinct = (sum(row[i] for row in table) for i in (0, 1))
+    if len(table) < 2 or survived == 0 or extinct == 0:
+        report["test"] = None
+        report["interpretation"] = (
+            "Every run survived."
+            if extinct == 0
+            else "Every run went extinct."
+            if survived == 0
+            else "One condition cannot be compared with itself."
+        )
+        return report
+    test = stats.chi_square(table)
+    report["test"] = test.to_dict()
+    report["interpretation"] = (
+        f"Survival {'differed' if test.p_value < 0.05 else 'did not clearly differ'} between "
+        f"conditions (χ²({test.df[0]:.0f}) = {test.statistic:.3g}, p = {test.p_value:.3f}, "
+        f"Cramér's V = {test.effect_size:.2f})."
+        + (" Expected counts are small, so the p-value is approximate." if test.notes else "")
+    )
+    return report
+
+
+def to_csv(result: dict) -> str:
+    """One row per run: condition, seed, ticks, extinction, state hash and every outcome."""
+    keys = list(result["outcomes"])
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["condition", "seed", "ticks_run", "extinct_at", "state_hash", *keys])
+    for run in result["runs"]:
+        writer.writerow(
+            [
+                run["condition"],
+                run["seed"],
+                run["ticks_run"],
+                "" if run["extinct_at"] is None else run["extinct_at"],
+                run["state_hash"],
+                *(run["outcomes"][key] for key in keys),
+            ]
+        )
+    return out.getvalue()

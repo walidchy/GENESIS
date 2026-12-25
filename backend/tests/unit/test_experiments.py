@@ -1,0 +1,199 @@
+"""Experiment design, headless execution and the statistics drawn from finished runs."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import threading
+
+import pytest
+from pydantic import ValidationError
+
+from app.experiments.outcomes import OUTCOMES
+from app.experiments.runner import (
+    Cancelled,
+    compare_outcome,
+    compare_survival,
+    outcome_values,
+    run_experiment,
+    to_csv,
+)
+from app.experiments.spec import ExperimentSpec, expand
+
+SMALL = {
+    "world": {"width": 300, "height": 300},
+    "organisms": {"initial_population": 30, "max_population": 150},
+}
+
+
+def spec(**changes) -> ExperimentSpec:
+    fields = {
+        "name": "Food supply",
+        "question": "Does more food carry a larger population?",
+        "base": SMALL,
+        "conditions": [
+            {"label": "scarce", "overrides": {"resources.initial_food": 20}},
+            {"label": "rich", "overrides": {"resources.initial_food": 200}},
+        ],
+        "seeds": [1, 2, 3],
+        "ticks": 120,
+        "series_points": 7,
+    }
+    return ExperimentSpec.model_validate({**fields, **changes})
+
+
+@pytest.fixture(scope="module")
+def result() -> dict:
+    return run_experiment(spec(), workers=1)
+
+
+# -- design -------------------------------------------------------------------------------
+def test_dotted_and_nested_overrides_mean_the_same():
+    assert expand({"a.b.c": 1, "a.b.d": 2, "e": {"f.g": 3}}) == {
+        "a": {"b": {"c": 1, "d": 2}},
+        "e": {"f": {"g": 3}},
+    }
+    assert expand({"a": {"b": 1}, "a.c": 2}) == {"a": {"b": 1, "c": 2}}
+    with pytest.raises(ValueError):
+        expand({"a": 1, "a.b": 2})
+
+
+def test_every_cell_gets_its_condition_and_seed():
+    cells = spec().configs()
+    assert [(label, seed) for label, seed, _ in cells] == [
+        ("scarce", 1), ("scarce", 2), ("scarce", 3), ("rich", 1), ("rich", 2), ("rich", 3),
+    ]  # fmt: skip
+    assert [config.resources.initial_food for _, _, config in cells] == [20] * 3 + [200] * 3
+    assert all(config.seed == seed for _, seed, config in cells)
+    assert all(config.world.width == 300 for _, _, config in cells)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"seeds": [1, 1]},
+        {"seeds": []},
+        {"seeds": [-1]},
+        {"conditions": [{"label": "a"}, {"label": "a"}]},
+        {"conditions": []},
+        {"conditions": [{"label": "a", "overrides": {"world.widht": 5}}]},
+        {"conditions": [{"label": "a", "overrides": {"seed": 5}}]},
+        {"conditions": [{"label": "a", "overrides": {"world.width": -5}}]},
+        {"ticks": 100_000, "seeds": list(range(40))},
+        {"preset": "no-such-preset"},
+        {"unknown_field": 1},
+    ],
+)
+def test_bad_designs_are_rejected_before_anything_runs(changes):
+    with pytest.raises((ValidationError, KeyError, ValueError)):
+        spec(**changes)
+
+
+# -- execution ----------------------------------------------------------------------------
+def test_result_describes_itself(result):
+    assert [c["label"] for c in result["conditions"]] == ["scarce", "rich"]
+    assert len(result["runs"]) == 6
+    assert set(result["outcomes"]) == set(OUTCOMES)
+    assert result["spec"]["question"] == "Does more food carry a larger population?"
+    provenance = result["provenance"]
+    assert provenance["engine_version"]
+    assert provenance["numpy"]
+    assert provenance["workers"] == 1
+    assert provenance["started_at"] <= provenance["finished_at"]
+    json.dumps(result)
+
+
+def test_runs_line_up_on_one_tick_grid(result):
+    ticks = [run["series"]["tick"] for run in result["runs"]]
+    assert all(t == ticks[0] for t in ticks)
+    assert ticks[0][0] == 0
+    assert ticks[0][-1] == 120
+    assert len(ticks[0]) == 7
+    for run in result["runs"]:
+        assert run["series"]["population"][0] == 30
+        assert len(run["series"]["size"]) == 7
+        assert set(run["outcomes"]) == set(OUTCOMES)
+        assert run["outcomes"]["final_population"] == run["final"]["population"]
+
+
+def test_condition_summaries_match_their_runs(result):
+    for condition in result["conditions"]:
+        mine = [r for r in result["runs"] if r["condition"] == condition["label"]]
+        values = [r["outcomes"]["final_population"] for r in mine]
+        summary = condition["outcomes"]["final_population"]
+        assert summary["n"] == 3
+        assert summary["mean"] == pytest.approx(sum(values) / 3)
+        band = condition["series"]["population"]
+        last = [r["series"]["population"][-1] for r in mine]
+        assert band["mean"][-1] == pytest.approx(sum(last) / 3, abs=1e-3)
+        assert band["low"][-1] <= band["mean"][-1] <= band["high"][-1]
+        assert band["low"][0] == band["high"][0] == 30  # every run starts with 30 founders
+
+
+def test_the_same_design_gives_the_same_runs_in_any_number_of_processes(result):
+    again = run_experiment(spec(), workers=2)
+    assert again["provenance"]["workers"] == 2
+    assert [r["state_hash"] for r in again["runs"]] == [r["state_hash"] for r in result["runs"]]
+    assert [r["outcomes"] for r in again["runs"]] == [r["outcomes"] for r in result["runs"]]
+    hashes = {r["state_hash"] for r in result["runs"]}
+    assert len(hashes) == 6  # different seeds and conditions really are different runs
+
+
+def test_progress_is_reported_and_cancelling_stops_the_experiment():
+    seen: list[tuple[int, int]] = []
+    run_experiment(spec(seeds=[1, 2]), workers=1, on_progress=lambda d, n: seen.append((d, n)))
+    assert seen == [(1, 4), (2, 4), (3, 4), (4, 4)]
+    stop = threading.Event()
+    with pytest.raises(Cancelled):
+        run_experiment(spec(), workers=1, on_progress=lambda d, n: stop.set(), cancel=stop)
+
+
+def test_extinction_is_an_outcome_not_an_error():
+    starving = spec(
+        conditions=[{"label": "barren", "overrides": {"resources": {"initial_food": 0,
+                     "regen_rate": 0.0}}}],
+        seeds=[4, 5],
+        ticks=3000,
+    )  # fmt: skip
+    result = run_experiment(starving, workers=1)
+    for run in result["runs"]:
+        assert run["extinct_at"] is not None
+        assert run["ticks_run"] == run["extinct_at"] < 3000
+        assert run["outcomes"]["final_population"] == 0
+        assert run["outcomes"]["survival_ticks"] == run["extinct_at"]
+        assert run["series"]["population"][-1] == 0
+        assert run["series"]["size"][-1] is None  # no trait mean in an empty world
+        assert run["outcomes"]["mean_size"] > 0  # taken from the last living sample
+    assert result["conditions"][0]["extinctions"] == 2
+    assert compare_survival(result)["test"] is None
+
+
+# -- statistics on finished runs ----------------------------------------------------------
+def test_outcomes_are_compared_with_runs_as_the_unit(result):
+    values = outcome_values(result, "final_population")
+    assert {label: len(v) for label, v in values.items()} == {"scarce": 3, "rich": 3}
+    report = compare_outcome(result, "final_population")
+    assert report["primary"]["n"] == [3, 3] or report["primary"]["n"] == (3, 3)
+    assert report["outcome"] == "final population"
+    assert any("Only 3 runs" in caution for caution in report["cautions"])
+    paired = compare_outcome(result, "final_population", paired=True)
+    assert paired["primary"]["test"] == "Paired t-test"
+    with pytest.raises(KeyError):
+        outcome_values(result, "happiness")
+
+
+def test_survival_is_compared_as_counts(result):
+    report = compare_survival(result)
+    assert report["labels"] == ["scarce", "rich"]
+    assert [sum(row) for row in report["table"]] == [3, 3]
+    assert report["interpretation"]
+
+
+def test_csv_has_one_row_per_run(result):
+    rows = list(csv.DictReader(io.StringIO(to_csv(result))))
+    assert len(rows) == 6
+    assert rows[0]["condition"] == "scarce"
+    assert rows[0]["seed"] == "1"
+    assert float(rows[3]["final_population"]) == result["runs"][3]["outcomes"]["final_population"]
+    assert set(OUTCOMES) <= set(rows[0])
