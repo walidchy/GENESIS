@@ -17,7 +17,7 @@ def _create(client: TestClient, **body) -> dict:
 
 def test_list_presets(client: TestClient) -> None:
     body = client.get("/api/v1/presets").json()
-    assert len(body) == 10
+    assert len(body) == 14
     assert any(p["slug"] == "first-life" for p in body)
 
 
@@ -98,3 +98,121 @@ def test_websocket_rejects_unknown_session(client: TestClient) -> None:
         client.websocket_connect("/api/v1/sessions/missing/stream") as ws,
     ):
         ws.receive_json()
+
+
+def _steps(client: TestClient, sid: str, count: int) -> None:
+    for _ in range(count):
+        client.post(f"/api/v1/sessions/{sid}/control", json={"action": "step"})
+
+
+def test_events_are_applied_and_listed(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    event = {"kind": "meteor", "x": 300, "y": 300, "radius": 150}
+    assert client.post(f"/api/v1/sessions/{sid}/events", json=event).status_code == 200
+    _steps(client, sid, 1)
+    timeline = client.get(f"/api/v1/sessions/{sid}/timeline").json()
+    assert [(e["kind"], e["source"]) for e in timeline["events"]] == [("meteor", "manual")]
+    assert client.get(f"/api/v1/sessions/{sid}/world").json()["version"] == 1
+    bad = client.post(f"/api/v1/sessions/{sid}/events", json={"kind": "sharknado"})
+    assert bad.status_code == 422
+
+
+def test_branching_leaves_the_original_alone(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    _steps(client, sid, 6)
+    frame = client.get(f"/api/v1/sessions/{sid}/frame").json()
+    event = {"kind": "meteor", "x": 500, "y": 500, "radius": 400, "strength": 1}
+    response = client.post(f"/api/v1/sessions/{sid}/branch", json={"tick": 4, "event": event})
+    assert response.status_code == 201
+    branch = response.json()
+    assert (branch["tick"], branch["parent"], branch["branch_tick"]) == (4, sid, 4)
+    _steps(client, branch["id"], 2)
+    other = client.get(f"/api/v1/sessions/{branch['id']}/frame").json()
+    assert other["tick"] == frame["tick"] == 6
+    assert len(other["organisms"]["id"]) < len(frame["organisms"]["id"])
+    assert client.get(f"/api/v1/sessions/{sid}/frame").json()["organisms"] == frame["organisms"]
+    late = client.post(f"/api/v1/sessions/{sid}/branch", json={"tick": 999})
+    assert late.status_code == 400
+
+
+def test_inspecting_an_organism(client: TestClient) -> None:
+    created = client.post("/api/v1/sessions", json={"preset": "neural-minds"}).json()
+    _steps(client, created["id"], 2)
+    body = client.get(f"/api/v1/sessions/{created['id']}/organisms/0").json()
+    assert body["alive"]
+    assert len(body["network"]["activations"]) == 3
+    missing = client.get(f"/api/v1/sessions/{created['id']}/organisms/99999")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "not_found"
+
+
+def test_species_tree(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    body = client.get(f"/api/v1/sessions/{sid}/species").json()
+    assert body["living"] >= 1
+    root = body["species"][0]
+    assert root["parent"] is None
+    assert root["population"] == root["peak"] > 0
+    assert "size" in root["traits"]
+
+
+def test_snapshot_download_and_restore(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    _steps(client, sid, 3)
+    download = client.get(f"/api/v1/sessions/{sid}/snapshot")
+    assert "attachment" in download.headers["content-disposition"]
+    restored = client.post("/api/v1/sessions/restore", content=download.content)
+    assert restored.status_code == 201
+    assert restored.json()["tick"] == 3
+    assert (
+        restored.json()["population"] == client.get(f"/api/v1/sessions/{sid}").json()["population"]
+    )
+    refused = client.post("/api/v1/sessions/restore", content=b"not a snapshot")
+    assert refused.status_code == 400
+
+
+def test_oversized_uploads_and_populations_are_refused(client: TestClient) -> None:
+    client.app.state.settings.max_upload_bytes = 2048
+    big = client.post("/api/v1/sessions/restore", content=b"x" * 5000)
+    assert big.status_code == 413
+    config = {"organisms": {"max_population": 20000}}
+    assert client.post("/api/v1/sessions", json={"config": config}).status_code == 422
+
+
+def test_running_session_streams_and_stays_responsive(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    with client.websocket_connect(f"/api/v1/sessions/{sid}/stream") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        ws.send_json({"action": "speed", "speed": 60})
+        ws.send_text("{ not json")  # ignored, must not end the stream
+        ws.send_json({"action": "play"})
+        ticks = [ws.receive_json()["data"]["tick"] for _ in range(4)]
+        assert ticks == sorted(ticks)
+        assert ticks[-1] > ticks[0]
+        assert client.get(f"/api/v1/sessions/{sid}").json()["status"] == "running"
+    client.post(f"/api/v1/sessions/{sid}/control", json={"action": "pause"})
+
+
+def test_a_meteor_sends_the_new_terrain_to_viewers(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    with client.websocket_connect(f"/api/v1/sessions/{sid}/stream") as ws:
+        ws.receive_json()
+        ws.receive_json()
+        client.post(f"/api/v1/sessions/{sid}/events", json={"kind": "meteor"})
+        ws.send_json({"action": "step"})
+        assert ws.receive_json()["world"]["version"] == 1
+        ws.send_json({"action": "step"})
+        assert "world" not in ws.receive_json()
+
+
+def test_websocket_refuses_foreign_pages(client: TestClient) -> None:
+    sid = _create(client)["id"]
+    url = f"/api/v1/sessions/{sid}/stream"
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(url, headers={"origin": "https://evil.example"}) as ws,
+    ):
+        ws.receive_json()
+    with client.websocket_connect(url, headers={"origin": "http://127.0.0.1:5173"}) as ws:
+        assert ws.receive_json()["type"] == "world"
