@@ -323,12 +323,13 @@ def test_inspecting_a_learner_shows_what_it_compared_and_what_it_was_born_with()
     assert report["situation"] == describe(report["state"])
     assert 0 <= report["choice"] < ACTION_COUNT
     assert 0.02 <= report["epsilon"] <= 0.3
-    assert np.allclose(report["inborn"], pop.weights[row].reshape(STATE_COUNT, -1), atol=1e-4)
-    assert np.allclose(report["table"], pop.acquired["q"][row], atol=1e-4)
+    # exact, so that the best-valued action reads the same in the report as in the engine
+    assert np.array_equal(report["inborn"], pop.weights[row].reshape(STATE_COUNT, -1))
+    assert np.array_equal(report["table"], pop.acquired["q"][row])
     assert 1 <= report["changed"] <= STATE_COUNT
     if not report["explored"]:  # a choice that was not a random try is the best-valued action
-        values = pop.acquired["q"][row, report["state"]]
-        assert values[report["choice"]] == pytest.approx(values.max(), abs=1e-6)
+        values = report["table"][report["state"]]
+        assert values[report["choice"]] == max(values)
 
 
 def test_inspecting_each_kind_reports_only_what_that_kind_has() -> None:
