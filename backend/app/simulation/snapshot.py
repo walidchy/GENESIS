@@ -35,7 +35,14 @@ FORMAT = "genesis-snapshot"
 FORMAT_VERSION = 1
 MAX_BYTES = 512 * 1024 * 1024
 
-_COUNTERS = ("tick", "born_total", "dead_total", "blocked_total", "immigrated_total")
+_COUNTERS = (
+    "tick",
+    "born_total",
+    "dead_total",
+    "lifetime_total",
+    "blocked_total",
+    "immigrated_total",
+)
 
 
 class SnapshotError(ValueError):
@@ -63,6 +70,7 @@ def save(engine: Engine, compress: bool = False) -> bytes:
     }
     arrays = {f"pop_{name}": getattr(pop, name) for name in POPULATION_FIELDS}
     arrays |= {"pop_genes": pop.genes, "pop_weights": pop.weights}
+    arrays |= {f"acquired_{name}": array for name, array in pop.acquired.items()}
     arrays |= {"food_x": engine.food.x, "food_y": engine.food.y}
     arrays |= {
         "terrain_biome": engine.terrain.biome,
@@ -142,6 +150,18 @@ def _restore_population(engine: Engine, header: dict, arrays: dict[str, np.ndarr
         if saved[name].shape != shape or not np.isfinite(saved[name]).all():
             raise SnapshotError(f"bad organism data in {name!r}")
         setattr(pop, name, saved[name].astype(getattr(pop, name).dtype))
+    # What organisms acquired in life: the fresh engine knows which arrays its controller
+    # keeps and how wide they are; the snapshot must hold exactly those.
+    acquired = _group(arrays, "acquired_")
+    if set(acquired) != set(pop.acquired):
+        raise SnapshotError("acquired state does not match the controller")
+    for name, blank in pop.acquired.items():
+        array = acquired[name]
+        if array.shape != (n, *blank.shape[1:]) or array.dtype.kind != blank.dtype.kind:
+            raise SnapshotError(f"bad acquired data in {name!r}")
+        if array.dtype.kind == "f" and not np.isfinite(array).all():
+            raise SnapshotError(f"bad acquired data in {name!r}")
+        pop.acquired[name] = array.astype(blank.dtype)
     pop.next_id = int(header["next_id"])
     pop.refresh_phenotype()
 

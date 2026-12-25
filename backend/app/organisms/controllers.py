@@ -6,10 +6,12 @@ Every controller maps the ``(N, SENSOR_COUNT)`` sensor matrix to an ``(N, 3)`` a
 * ``throttle`` ∈ [0, 1]  — desired speed as a fraction of the organism's maximum
 * ``eat``      ∈ {0, 1}  — whether to attempt to eat (contact is resolved by the engine)
 
-Three strategies share this interface so experiments can compare them on equal footing:
-a **random** baseline, a hand-written **rule** forager, and a **neural** controller whose
-weights live in each organism's genome and evolve. The engine never scripts behaviour beyond
-these rules — what looks like foraging emerges from senses and (for the neural kind) selection.
+The strategies share this interface so experiments can compare them on equal footing:
+a **random** baseline, a hand-written **rule** forager, a **neural** controller whose weights
+live in each organism's genome and evolve, and the tabular controllers of
+:mod:`app.learning.controller`, whose action values are learned in life, inherited, or both.
+The engine never scripts behaviour beyond these rules — what looks like foraging emerges from
+senses and, depending on the controller, from selection or from an organism's own experience.
 """
 
 from __future__ import annotations
@@ -31,9 +33,23 @@ class Controller:
     """Base strategy. ``decide`` returns the ``(N, 3)`` action matrix."""
 
     kind: str = "base"
+    upkeep: float = 0.0  # energy per tick an organism pays for having this controller
 
     def decide(self, pop, sensors: FloatArray, gen: np.random.Generator) -> FloatArray:
         raise NotImplementedError
+
+    def prepare(self, pop) -> None:
+        """Create whatever per-organism state the controller keeps, on a new population."""
+
+    def newborn(self, pop, first: int) -> None:
+        """Initialise that state for the organisms from row ``first`` on, just added."""
+
+    def observe(self, pop, energy_before: FloatArray, health_before: FloatArray, capacity) -> None:
+        """See what the tick's action led to, before anyone reproduces or dies."""
+
+    def founder_tables(self, gen: np.random.Generator, n: int) -> FloatArray | None:
+        """Inherited controller values of ``n`` founders, if this controller inherits any."""
+        return None
 
 
 class RandomController(Controller):
@@ -118,4 +134,8 @@ def make_controller(config: SimulationConfig) -> Controller:
         return RandomController()
     if kind == "rule":
         return RuleController()
-    return NeuralController(neural_architecture(config))
+    if kind == "neural":
+        return NeuralController(neural_architecture(config))
+    from app.learning.controller import TabularController  # imports this module's base class
+
+    return TabularController(config)

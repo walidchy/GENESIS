@@ -85,6 +85,7 @@ class Engine:
         self.tick = 0
         self.born_total = 0
         self.dead_total = 0
+        self.lifetime_total = 0  # ticks lived by all organisms that have died
         self.blocked_total = 0
         self.immigrated_total = 0
         self.deaths_by_cause = dict.fromkeys(DEATH_CAUSES, 0)
@@ -102,6 +103,7 @@ class Engine:
         self.queued_events: list[tuple[EventSpec, str]] = []
         self.climate: Climate = climate_at(0, config.climate)
         self.population = self._found_population()
+        self.controller.prepare(self.population)
         self.species = SpeciesTracker(config.species)
         self.species.update(self.population, 0)
         self.lineage = LineageRegistry()
@@ -129,7 +131,7 @@ class Engine:
 
     def _founder_brains(self, gen: np.random.Generator, n: int) -> FloatArray | None:
         if self.architecture is None:
-            return None
+            return self.controller.founder_tables(gen, n)
         return init_weights(
             gen, n, self.architecture, self.config.organisms.neural.weight_init_scale
         )
@@ -224,6 +226,7 @@ class Engine:
         n = int(clear.sum())
         heading = gen.uniform(-np.pi, np.pi, n)
         pop.immigrate(genes, x, y, heading, self._founder_brains(gen, n), self.tick)
+        self.controller.newborn(pop, len(pop) - n)
         arrivals = slice(len(pop) - n, None)
         full = pop.capacity(org.metabolism.energy_capacity)[arrivals]
         pop.energy[arrivals] = org.initial_energy * full
@@ -248,6 +251,7 @@ class Engine:
             senses = sense(pop, food, others, temperature, capacity, hunters, self.climate.vision)
             action = self.controller.decide(pop, senses, self.streams["controllers"])
             self.last_ids, self.last_senses, self.last_action = pop.id, senses, action
+            energy_before, health_before = pop.energy.copy(), pop.health.copy()
 
             self._move(pop, action)
             self._metabolize(pop, action, temperature, hazard, capacity)
@@ -263,7 +267,11 @@ class Engine:
             self._killed_ids = pop.id[killed]
             pop.health[killed] = 0.0
             self._feed(pop, action, capacity, food)
+            # A learner is told what its action led to before anyone reproduces: the energy a
+            # parent gives to its child is an investment, not a loss to be avoided.
+            self.controller.observe(pop, energy_before, health_before, capacity)
             born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
+            self.controller.newborn(pop, len(pop) - born)
             self.born_total += born
             self.births_now = (pop.x[len(pop) - born :], pop.y[len(pop) - born :])
             self.blocked_total += blocked
@@ -317,6 +325,7 @@ class Engine:
         )
         cost = cost + movement_cost(p["size"], pop.speed, cfg) + thermal_cost(over, cfg)
         cost = cost + np.where(action[:, EAT] > 0.5, cfg.eat_attempt_cost, 0.0)
+        cost = cost + self.controller.upkeep
         pop.energy = pop.energy - cost
         damage = environmental_damage(over, hazard, cfg)
         pop.health = np.clip(pop.health - damage, 0.0, 1.0)
@@ -364,6 +373,7 @@ class Engine:
         for code, count in enumerate(np.bincount(cause, minlength=len(DEATH_CAUSES))):
             self.deaths_by_cause[DEATH_CAUSES[code]] += int(count)
         self.dead_total += int(dead.sum())
+        self.lifetime_total += int(pop.age[dead].sum())
         self.deaths_now = (pop.x[dead], pop.y[dead], cause)
         self.lineage.record_deaths(pop.id[dead], self.tick + 1, cause)
         pop.keep(~dead)
@@ -385,6 +395,7 @@ class Engine:
         )
         record["births"] = self.born_total
         record["deaths"] = self.dead_total
+        record["mean_lifespan"] = self.lifetime_total / self.dead_total if self.dead_total else 0.0
         record["deaths_by_cause"] = dict(self.deaths_by_cause)
         record["blocked_births"] = self.blocked_total
         record["immigrants"] = self.immigrated_total
@@ -411,6 +422,7 @@ class Engine:
             pop.age,
             pop.genes,
             pop.weights,
+            *(pop.acquired[name] for name in sorted(pop.acquired)),
         ):
             hasher.update(np.ascontiguousarray(array).tobytes())
         return hasher.hexdigest()

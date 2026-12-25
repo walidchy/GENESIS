@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 BoundaryMode = Literal["closed", "wrap"]
 BiomeLayout = Literal["procedural", "uniform", "bands"]
 BiomeKey = Literal["grassland", "forest", "desert", "wetland", "frozen", "volcanic"]
-ControllerKind = Literal["random", "rule", "neural"]
+ControllerKind = Literal["random", "rule", "neural", "qlearning", "instinct", "hybrid"]
 EventKind = Literal["drought", "bloom", "heatwave", "cold_snap", "meteor", "migration"]
 
 CONFIG_VERSION = 1
@@ -252,6 +252,54 @@ class ReproductionConfig(ConfigModel):
     )
 
 
+class LearningConfig(ConfigModel):
+    """Learning within one lifetime (controllers 'qlearning' and 'hybrid') and inborn tables.
+
+    A tabular learner estimates, for each situation it can tell apart, how much reward each
+    action leads to, and corrects the estimate after every tick. What it learns dies with it.
+    """
+
+    learning_rate: float = Field(
+        0.2, ge=0, le=1, description="α: how far one experience moves an estimate (0 = never)."
+    )
+    discount: float = Field(
+        0.95, ge=0, lt=1, description="γ: what a reward one tick later is worth, relative to now."
+    )
+    epsilon: float = Field(
+        0.3, ge=0, le=1, description="Chance of a random action at birth (exploration)."
+    )
+    epsilon_min: float = Field(
+        0.02, ge=0, le=1, description="Lowest chance of a random action, reached with age."
+    )
+    epsilon_decay: float = Field(
+        0.995, gt=0, le=1, description="Factor applied to exploration at every tick of a life."
+    )
+    reward_energy: float = Field(
+        1.0,
+        ge=0,
+        le=100,
+        description="Reward for gaining a full energy capacity in a tick (losses count against).",
+    )
+    reward_health: float = Field(
+        1.0, ge=0, le=100, description="Reward per unit of health gained (damage counts against)."
+    )
+    upkeep: float = Field(
+        0.004, ge=0, le=5, description="Energy a learning organism spends per tick (EU)."
+    )
+    innate_scale: float = Field(
+        0.02,
+        ge=0,
+        le=5,
+        description="Spread of the founders' inborn action values ('instinct' and 'hybrid').",
+    )
+
+    @model_validator(mode="after")
+    def _check_exploration(self) -> LearningConfig:
+        if self.epsilon_min > self.epsilon:
+            raise ValueError("epsilon_min must not exceed epsilon")
+        return self
+
+
 class OrganismConfig(ConfigModel):
     initial_population: int = Field(100, ge=0, le=5000, description="Founders at tick 0.")
     max_population: int = Field(
@@ -270,7 +318,10 @@ class OrganismConfig(ConfigModel):
         "rule",
         description=(
             "'random': uniform random actions. 'rule': hand-written forager. "
-            "'neural': per-organism neural network (weights in the genome)."
+            "'neural': per-organism neural network (weights in the genome). "
+            "'qlearning': a table of action values learned in each lifetime, never inherited. "
+            "'instinct': an inherited table that never changes in life. "
+            "'hybrid': an inherited table adjusted by learning during life."
         ),
     )
     founder_spread: float = Field(
@@ -283,6 +334,7 @@ class OrganismConfig(ConfigModel):
     metabolism: MetabolismConfig = Field(default_factory=MetabolismConfig)
     reproduction: ReproductionConfig = Field(default_factory=ReproductionConfig)
     neural: NeuralConfig = Field(default_factory=NeuralConfig)
+    learning: LearningConfig = Field(default_factory=LearningConfig)
     maturity_age: int = Field(
         150, ge=0, le=10000, description="Base age before reproduction (scaled by efficiency)."
     )

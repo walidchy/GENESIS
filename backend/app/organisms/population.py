@@ -5,7 +5,9 @@ genome, and so on — instead of a Python object. A tick then touches the whole 
 a few vectorized operations. Birth appends columns; death keeps a boolean-masked subset.
 
 Each organism carries a stable integer ``id`` (never reused) so that lineages can be followed
-after death, plus its ``generation`` and ``parent`` id. Phenotype arrays (size, speed, …) are
+after death, plus its ``generation`` and ``parent`` id. What an organism *inherits* is in
+``genes`` and ``weights``; what it *acquires* during life is in ``acquired`` and is never
+handed to its offspring. Phenotype arrays (size, speed, …) are
 cached expressions of the genome and recomputed whenever the genome set changes, keeping the
 genome the single source of truth.
 
@@ -53,6 +55,10 @@ class Population:
             setattr(self, name, np.empty(0, dtype=np.int64 if name in _INT_FIELDS else np.float64))
         self.genes: FloatArray = np.empty((0, GENE_COUNT), dtype=np.float64)
         self.weights: FloatArray = np.empty((0, 0), dtype=np.float64)
+        # What organisms gain during life (learned values, memories). First axis: the organism.
+        # Never copied to offspring: a newborn's rows start at zero and its owner module fills
+        # them in. This is the line between what is inherited and what is acquired.
+        self.acquired: dict[str, np.ndarray] = {}
         self.phenotype: dict[str, FloatArray] = {}
         self.next_id = 0
         self.refresh_phenotype()
@@ -89,6 +95,8 @@ class Population:
             setattr(self, name, getattr(self, name)[mask])
         self.genes = self.genes[mask]
         self.weights = self.weights[mask]
+        for name, array in self.acquired.items():
+            self.acquired[name] = array[mask]
         self.refresh_phenotype()
 
     def append(
@@ -99,6 +107,10 @@ class Population:
             setattr(self, name, np.concatenate([getattr(self, name), np.asarray(columns[name])]))
         self.genes = np.concatenate([self.genes, np.asarray(genes, dtype=np.float64)])
         self.weights = np.concatenate([self.weights, np.asarray(weights, dtype=np.float64)])
+        added = len(self) - next(iter(self.acquired.values())).shape[0] if self.acquired else 0
+        for name, array in self.acquired.items():
+            blank = np.zeros((added, *array.shape[1:]), dtype=array.dtype)
+            self.acquired[name] = np.concatenate([array, blank])
         self.refresh_phenotype()
 
     def immigrate(
