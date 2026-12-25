@@ -1,0 +1,248 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { Summary } from '../../types/experiments';
+import { ExperimentsPage } from './ExperimentsPage';
+
+const OUTCOMES = [
+  { key: 'mean_population', label: 'Mean population', unit: 'organisms', description: 'Average.' },
+  { key: 'mean_size', label: 'Mean size', unit: '', description: 'Body size.' },
+];
+const PARAMETERS = [
+  {
+    path: 'resources.regen_rate',
+    group: 'resources',
+    kind: 'number',
+    value: 3,
+    minimum: 0,
+    maximum: 500,
+    choices: null,
+    description: 'Pellets spawned per tick.',
+  },
+];
+const summary = (mean: number): Summary => ({
+  n: 3,
+  mean,
+  median: mean,
+  variance: 4,
+  sd: 2,
+  sem: 1.15,
+  minimum: mean - 2,
+  q1: mean - 1,
+  q3: mean + 1,
+  maximum: mean + 2,
+  ci_low: mean - 5,
+  ci_high: mean + 5,
+  confidence: 0.95,
+});
+const band = (value: number) => ({
+  mean: [50, value],
+  low: [50, value - 5],
+  high: [50, value + 5],
+});
+const condition = (label: string, mean: number) => ({
+  label,
+  overrides: {},
+  runs: 3,
+  extinctions: 0,
+  capped: 0,
+  outcomes: { mean_population: summary(mean), mean_size: summary(1) },
+  series: { tick: [0, 100], population: band(mean), size: band(1) },
+});
+const BRIEF = {
+  id: 7,
+  name: 'Food supply',
+  question: 'Does more food carry more organisms?',
+  status: 'finished',
+  error: null,
+  conditions: ['low', 'high'],
+  seeds: 3,
+  ticks: 100,
+  primary_outcome: 'mean_population',
+  created_at: '2026-12-25T17:00:00+00:00',
+  runs_done: 6,
+  runs_total: 6,
+};
+const DETAIL = {
+  ...BRIEF,
+  spec: {
+    name: 'Food supply',
+    question: BRIEF.question,
+    hypothesis: 'More food, more organisms.',
+    preset: 'first-life',
+    base: {},
+    conditions: [
+      { label: 'low', overrides: {} },
+      { label: 'high', overrides: {} },
+    ],
+    seeds: [1, 2, 3],
+    ticks: 100,
+    primary_outcome: 'mean_population',
+  },
+  result: {
+    result_version: 1,
+    outcomes: {},
+    conditions: [condition('low', 100), condition('high', 200)],
+    runs: [1, 2, 3].flatMap((seed) =>
+      ['low', 'high'].map((label) => ({
+        condition: label,
+        seed,
+        ticks: 100,
+        ticks_run: 100,
+        extinct_at: null,
+        state_hash: 'abc',
+        seconds: 0.1,
+        outcomes: { mean_population: label === 'low' ? 98 + seed : 198 + seed, mean_size: 1 },
+      })),
+    ),
+    provenance: {
+      engine_version: '0.2.0',
+      python: '3.13.2',
+      numpy: '2.5.5',
+      platform: 'Windows',
+      git_commit: 'abcdef1234',
+      workers: 4,
+      started_at: '2026-12-25T17:00:00+00:00',
+      finished_at: '2026-12-25T17:00:09+00:00',
+      wall_seconds: 9,
+      run_seconds: 20,
+    },
+  },
+};
+const COMPARE = {
+  outcome: 'mean_population',
+  declared_in_advance: true,
+  comparison: {
+    outcome: 'mean population',
+    alpha: 0.05,
+    paired: false,
+    groups: {},
+    hypotheses: { null: 'The means are the same.', alternative: 'The means differ.' },
+    assumptions: [{ name: 'Independent observations', status: 'required', detail: 'One per run.' }],
+    primary: {
+      test: "Welch's t-test",
+      statistic: -61.2,
+      p_value: 0.00001,
+      df: [4],
+      effect: "Hedges' g",
+      effect_size: -40,
+      estimate: -100,
+      ci_low: -104.5,
+      ci_high: -95.5,
+      n: [3, 3],
+      notes: [],
+    },
+    check: null,
+    variance_check: null,
+    pairwise: [],
+    decision: 'reject the null hypothesis',
+    significant: true,
+    interpretation: 'Mean population was higher in high than in low.',
+    cautions: ['Only 3 runs in the smallest condition.'],
+  },
+  survival: {
+    labels: [],
+    columns: [],
+    table: [],
+    test: null,
+    interpretation: 'Every run survived.',
+  },
+};
+
+function stubApi(experiments: unknown[]) {
+  const posted: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string, init?: RequestInit) => {
+      const url = String(input);
+      let body: unknown = [];
+      if (url.endsWith('/outcomes')) body = OUTCOMES;
+      else if (url.includes('/parameters')) body = PARAMETERS;
+      else if (url.endsWith('/presets'))
+        body = [{ slug: 'first-life', title: 'First life', question: '' }];
+      else if (url.includes('/compare')) body = COMPARE;
+      else if (url.endsWith('/experiments') && init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body)));
+        body = { ...BRIEF, status: 'queued', runs_done: 0 };
+      } else if (url.endsWith('/experiments')) body = experiments;
+      else if (url.endsWith('/experiments/7')) body = DETAIL;
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }),
+  );
+  return posted;
+}
+
+function renderPage() {
+  const router = createMemoryRouter([{ path: '/', element: <ExperimentsPage /> }]);
+  return render(<RouterProvider router={router} />);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('ExperimentsPage', () => {
+  it('explains what is missing instead of sending an incomplete design', async () => {
+    const posted = stubApi([]);
+    renderPage();
+    await screen.findByRole('option', { name: 'Mean population' });
+    fireEvent.click(screen.getByRole('button', { name: 'Run the experiment' }));
+    expect(await screen.findByText('Give the experiment a name.')).toBeInTheDocument();
+    expect(screen.getByText('State the question the experiment asks.')).toBeInTheDocument();
+    expect(screen.getByText('Enter a value.')).toBeInTheDocument();
+    expect(posted).toEqual([]);
+  });
+
+  it('sends a single-factor design with shared seeds', async () => {
+    const posted = stubApi([]);
+    renderPage();
+    await screen.findByRole('option', { name: 'regen rate' });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Food supply' } });
+    fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'More food?' } });
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Condition 1' })).toHaveValue('3'),
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Condition 2' }), {
+      target: { value: '6' },
+    });
+    fireEvent.change(screen.getByLabelText('Seeds per condition'), { target: { value: '3' } });
+    expect(screen.getByText(/2 conditions × 3 seeds = 6 runs/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Run the experiment' }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toMatchObject({
+      name: 'Food supply',
+      preset: 'first-life',
+      seeds: [1, 2, 3],
+      conditions: [
+        { label: 'regen rate 3', overrides: { 'resources.regen_rate': 3 } },
+        { label: 'regen rate 6', overrides: { 'resources.regen_rate': 6 } },
+      ],
+    });
+  });
+
+  it('shows a finished experiment with its interpretation and cautions', async () => {
+    stubApi([BRIEF]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Food supply/ }));
+    expect(await screen.findByText('Does more food carry more organisms?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Mean population was higher in high than in low.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Only 3 runs in the smallest condition.')).toBeInTheDocument();
+    expect(screen.getByText('The means are the same.')).toBeInTheDocument();
+    expect(screen.getByText(/commit abcdef1/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'One row per run (CSV)' })).toHaveAttribute(
+      'href',
+      '/api/v1/experiments/7/export?format=csv',
+    );
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('low3100');
+    expect(rows[2]).toHaveTextContent('high3200');
+  });
+});
