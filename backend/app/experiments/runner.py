@@ -99,7 +99,19 @@ def run_once(payload: str, should_stop: Callable[[], bool] | None = None) -> dic
     living = [record for record in engine.history if record["population"] > 0]
     final = dict(engine.latest)
     if final["tick"] != engine.tick:  # the last tick fell between two samples
-        final = {**final, "tick": engine.tick, "population": len(engine.population)}
+        final = {
+            **final,
+            "tick": engine.tick,
+            "population": len(engine.population),
+            # the counters as they stand now, not as they stood at the last sample
+            "births": engine.born_total,
+            "deaths": engine.dead_total,
+            "deaths_by_cause": dict(engine.deaths_by_cause),
+            "blocked_births": engine.blocked_total,
+            "mean_lifespan": (
+                engine.lifetime_total / engine.dead_total if engine.dead_total else 0.0
+            ),
+        }
     run = {
         "condition": job["condition"],
         "seed": job["seed"],

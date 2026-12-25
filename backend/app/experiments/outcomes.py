@@ -113,6 +113,13 @@ OUTCOMES: dict[str, Outcome] = {
         ),
         Outcome("births", "Births", "", "All births during the run.", _final("births")),
         Outcome(
+            "mean_lifespan",
+            "Mean lifespan",
+            "ticks",
+            "Mean age at death of the organisms that died during the run (0 if none did).",
+            _final("mean_lifespan"),
+        ),
+        Outcome(
             "starvation_deaths",
             "Deaths by starvation",
             "",

@@ -183,6 +183,11 @@ def test_extinction_is_an_outcome_not_an_error():
         assert run["series"]["population"][-1] == 0
         assert run["series"]["size"][-1] is None  # no trait mean in an empty world
         assert run["outcomes"]["mean_size"] > 0  # taken from the last living sample
+        # every organism that ever lived has died, and each death has one cause
+        lived = 30 + run["outcomes"]["births"]
+        assert run["final"]["deaths"] == lived
+        assert sum(run["final"]["deaths_by_cause"].values()) == lived
+        assert 0 < run["outcomes"]["mean_lifespan"] <= run["extinct_at"]
     assert result["conditions"][0]["extinctions"] == 2
     assert compare_survival(result)["test"] is None
 
