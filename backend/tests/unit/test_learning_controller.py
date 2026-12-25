@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
+from app.analytics.inspect import inspect_organism
 from app.learning.controller import TABLE_SIZE, TabularController
 from app.learning.states import (
     ACTION_COUNT,
@@ -305,3 +306,45 @@ def test_mean_lifespan_counts_only_completed_lives() -> None:
     assert engine.latest["mean_lifespan"] == pytest.approx(
         engine.lifetime_total / engine.dead_total
     )
+
+
+# -- the inspector ------------------------------------------------------------------------
+def test_inspecting_a_learner_shows_what_it_compared_and_what_it_was_born_with() -> None:
+    engine = Engine(config("hybrid"))
+    engine.run(250)
+    pop = engine.population
+    row = int(np.argmax(pop.age))  # the most experienced organism
+    report = inspect_organism(engine, int(pop.id[row]))["learning"]
+    assert report["kind"] == "hybrid"
+    assert (report["learns"], report["inherits"]) == (True, True)
+    assert report["actions"] == list(ACTIONS)
+    assert len(report["table"]) == STATE_COUNT
+    assert len(report["table"][0]) == ACTION_COUNT
+    assert report["situation"] == describe(report["state"])
+    assert 0 <= report["choice"] < ACTION_COUNT
+    assert 0.02 <= report["epsilon"] <= 0.3
+    assert np.allclose(report["inborn"], pop.weights[row].reshape(STATE_COUNT, -1), atol=1e-4)
+    assert np.allclose(report["table"], pop.acquired["q"][row], atol=1e-4)
+    assert 1 <= report["changed"] <= STATE_COUNT
+    if not report["explored"]:  # a choice that was not a random try is the best-valued action
+        values = pop.acquired["q"][row, report["state"]]
+        assert values[report["choice"]] == pytest.approx(values.max(), abs=1e-6)
+
+
+def test_inspecting_each_kind_reports_only_what_that_kind_has() -> None:
+    blank = Engine(config("qlearning"))
+    blank.run(60)
+    learner = inspect_organism(blank, int(blank.population.id[0]))["learning"]
+    assert learner["inborn"] is None  # nothing is inherited
+    assert learner["reward"] is not None
+
+    fixed = Engine(config("instinct"))
+    fixed.run(60)
+    reflex = inspect_organism(fixed, int(fixed.population.id[0]))["learning"]
+    assert reflex["table"] == reflex["inborn"]  # what it acts on is what it was born with
+    assert (reflex["epsilon"], reflex["reward"], reflex["changed"]) == (0.0, None, None)
+    assert reflex["explored"] is False
+
+    ruled = Engine(config("rule"))
+    ruled.run(5)
+    assert inspect_organism(ruled, int(ruled.population.id[0]))["learning"] is None
