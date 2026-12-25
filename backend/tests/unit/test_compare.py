@@ -1,0 +1,110 @@
+"""The guided comparison chooses the right tests and words its conclusions carefully."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from app.analytics import stats
+from app.analytics.compare import compare_groups, magnitude
+
+
+def draw(seed: int, mean: float, n: int = 10, sd: float = 1.0) -> list[float]:
+    return np.random.default_rng(seed).normal(mean, sd, n).tolist()
+
+
+def test_two_conditions_use_welch_with_a_rank_based_check():
+    a, b = draw(1, 10.0), draw(2, 13.0)
+    report = compare_groups({"control": a, "drought": b}, outcome="final population")
+    assert report["primary"]["test"] == "Welch's t-test"
+    assert report["check"]["test"] == "Mann–Whitney U"
+    assert report["primary"]["p_value"] == stats.welch_t(a, b).p_value
+    assert report["significant"]
+    assert report["decision"] == "reject the null hypothesis"
+    assert "higher in drought than in control" in report["interpretation"]
+    assert report["groups"]["control"]["n"] == 10
+    assert report["pairwise"] == []
+    assert "control" in report["hypotheses"]["null"]
+    json.dumps(report)  # everything must be serializable for the API
+
+
+def test_a_missing_difference_is_not_reported_as_equality():
+    report = compare_groups({"a": draw(3, 5.0), "b": draw(4, 5.0)})
+    assert not report["significant"]
+    assert "do not show a difference" in report["interpretation"]
+    assert "not evidence that the conditions are the same" in report["interpretation"]
+
+
+def test_small_samples_and_disagreeing_tests_raise_cautions():
+    report = compare_groups({"a": [1.0, 2.0, 3.0], "b": [2.5, 3.5, 30.0]})
+    assert any("Only 3 runs" in caution for caution in report["cautions"])
+    # One extreme run drives the mean: the t-test and the rank test need not agree.
+    outlier = compare_groups(
+        {"a": [1.0, 1.1, 1.2, 1.3, 1.4, 1.5], "b": [1.6, 1.7, 1.8, 1.9, 2.0, 400.0]}
+    )
+    assert outlier["check"]["p_value"] < 0.05 <= outlier["primary"]["p_value"]
+    assert any("disagrees" in caution for caution in outlier["cautions"])
+
+
+def test_three_conditions_use_anova_and_holm_corrected_pairs():
+    groups = {"low": draw(5, 4.0), "mid": draw(6, 4.2), "high": draw(7, 8.0)}
+    report = compare_groups(groups, outcome="mean speed")
+    assert report["primary"]["test"] == "One-way ANOVA"
+    assert report["check"]["test"] == "Kruskal–Wallis H"
+    assert [(p["a"], p["b"]) for p in report["pairwise"]] == [
+        ("low", "mid"),
+        ("low", "high"),
+        ("mid", "high"),
+    ]
+    raw = [p["p_value"] for p in report["pairwise"]]
+    assert [p["p_adjusted"] for p in report["pairwise"]] == pytest.approx(stats.holm(raw))
+    assert [p["significant"] for p in report["pairwise"]] == [False, True, True]
+    assert "highest in high" in report["interpretation"]
+    assert "low vs high" in report["interpretation"]
+
+
+def test_unequal_spread_is_flagged_for_anova_only():
+    wide = {"a": draw(1, 0.0, 12, 0.2), "b": draw(2, 0.0, 12, 0.2), "c": draw(3, 0.0, 12, 9.0)}
+    report = compare_groups(wide)
+    spread = next(a for a in report["assumptions"] if a["name"].startswith("Similar spread"))
+    assert spread["status"] == "violated"
+    assert any("spreads differ" in caution for caution in report["cautions"])
+    two = compare_groups({"a": wide["a"], "c": wide["c"]})
+    spread = next(a for a in two["assumptions"] if a["name"].startswith("Similar spread"))
+    assert spread["status"] == "not required"
+
+
+def test_paired_comparison_uses_the_seed_by_seed_differences():
+    base = draw(8, 50.0, 8, 10.0)
+    treated = [value + 1.5 + 0.1 * i for i, value in enumerate(base)]
+    paired = compare_groups({"before": base, "after": treated}, paired=True)
+    unpaired = compare_groups({"before": base, "after": treated})
+    assert paired["primary"]["test"] == "Paired t-test"
+    assert paired["check"] is None
+    assert paired["significant"]
+    assert not unpaired["significant"]
+    with pytest.raises(ValueError):
+        compare_groups({"a": base, "b": treated[:-1]}, paired=True)
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [{"only": [1.0, 2.0]}, {"a": [1.0], "b": [2.0, 3.0]}, {}],
+)
+def test_invalid_designs_are_rejected(groups):
+    with pytest.raises(ValueError):
+        compare_groups(groups)
+
+
+def test_alpha_is_validated_and_magnitudes_are_labelled():
+    with pytest.raises(ValueError):
+        compare_groups({"a": [1.0, 2.0], "b": [2.0, 3.0]}, alpha=1.5)
+    assert [magnitude(v) for v in (0.1, -0.3, 0.6, -2.0, None)] == [
+        "negligible",
+        "small",
+        "medium",
+        "large",
+        "undefined",
+    ]
