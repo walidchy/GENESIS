@@ -1,0 +1,19 @@
+{
+  "name": "Food supply",
+  "question": "Does a richer food supply carry a larger population in the long run?",
+  "hypothesis": "Yes. Regrowth sets the energy entering the world, so the population that can be sustained should rise with it, though not in proportion: a crowded world wastes more energy on searching.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 600, "height": 600 },
+    "resources": { "initial_food": 200, "max_food": 450 },
+    "organisms": { "initial_population": 60, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "regrowth 1", "overrides": { "resources.regen_rate": 1.0 } },
+    { "label": "regrowth 2", "overrides": { "resources.regen_rate": 2.0 } },
+    { "label": "regrowth 4", "overrides": { "resources.regen_rate": 4.0 } }
+  ],
+  "seeds": [101, 102, 103, 104, 105, 106, 107, 108],
+  "ticks": 3000,
+  "primary_outcome": "mean_population"
+}
