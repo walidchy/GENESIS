@@ -14,11 +14,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import register_error_handlers
-from app.api.routes import health, sessions
+from app.api.jobs import ExperimentJobs
+from app.api.routes import experiments, health, sessions
 from app.api.spa import mount_frontend
+from app.core.buildinfo import git_commit
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.persistence.db import Database
+from app.persistence.experiments import ExperimentStore
 from app.realtime.sessions import SessionManager
 from app.version import __version__
 
@@ -39,10 +42,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             database.migrate()
         app.state.db = database
         app.state.sessions = SessionManager(settings.max_live_sessions)
+        store = ExperimentStore(database)
+        store.interrupt_unfinished()
+        app.state.experiments = ExperimentJobs(store, settings.batch_workers, git_commit())
         try:
             yield
         finally:
             await app.state.sessions.shutdown()
+            app.state.experiments.shutdown()
             database.dispose()
 
     app = FastAPI(
@@ -69,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(sessions.router, prefix=API_PREFIX)
+    app.include_router(experiments.router, prefix=API_PREFIX)
     # Must be registered last: its catch-all route would otherwise shadow API routes.
     if settings.frontend_dist is not None:
         mount_frontend(app, settings.frontend_dist)
