@@ -72,12 +72,8 @@ def reproduce(
     pop.repro_timer[ready] = repro.cooldown
 
     child_genes = mutate(pop.genes[ready], streams["mutation"], repro)
-    child_weights = mutate_weights(
-        pop.weights[ready],
-        streams["mutation"],
-        repro.weight_mutation_rate,
-        repro.weight_mutation_sigma,
-    )
+    rate, sigma = config.organisms.brain_mutation()
+    child_weights = mutate_weights(pop.weights[ready], streams["mutation"], rate, sigma)
 
     offset = streams["reproduction"].normal(0.0, 6.0, size=(ready.size, 2))
     raw_x = pop.x[ready] + offset[:, 0]

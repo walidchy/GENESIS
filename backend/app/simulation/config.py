@@ -292,6 +292,18 @@ class LearningConfig(ConfigModel):
         le=5,
         description="Spread of the founders' inborn action values ('instinct' and 'hybrid').",
     )
+    innate_mutation_rate: float = Field(
+        0.08,
+        ge=0,
+        le=1,
+        description="Probability each inborn action value is perturbed when inherited.",
+    )
+    innate_mutation_sigma: float = Field(
+        0.15,
+        ge=0,
+        le=5,
+        description="Std. deviation of a perturbation of an inborn action value.",
+    )
 
     @model_validator(mode="after")
     def _check_exploration(self) -> LearningConfig:
@@ -344,6 +356,16 @@ class OrganismConfig(ConfigModel):
     acceleration: float = Field(
         0.25, gt=0, le=1, description="Fraction of the speed difference closed per tick."
     )
+
+    def brain_mutation(self) -> tuple[float, float]:
+        """Rate and spread of the mutation of what a controller inherits besides its genes.
+
+        Network weights and inborn action values live on different scales, so each has its
+        own pair: tuning one kind of mind never silently retunes the other.
+        """
+        if self.controller in ("instinct", "hybrid"):
+            return self.learning.innate_mutation_rate, self.learning.innate_mutation_sigma
+        return self.reproduction.weight_mutation_rate, self.reproduction.weight_mutation_sigma
 
 
 def _hunter_founders() -> FounderTraits:
