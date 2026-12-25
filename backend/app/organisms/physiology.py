@@ -75,9 +75,10 @@ def regenerate_health(
     """Spend energy to heal. Returns ``(new_health, energy_spent)`` element-wise.
 
     An organism heals up to ``health_regen`` per tick while health is below 1, limited by the
-    energy it can spare (``health_regen_cost`` EU per point). Nothing heals without energy.
+    energy it can spare (``health_regen_cost`` EU per point). Nothing heals without energy, and
+    nothing heals at zero health: that organism is already dead and is removed this tick.
     """
-    deficit = np.maximum(0.0, 1.0 - health)
+    deficit = np.where(health > 0.0, np.maximum(0.0, 1.0 - health), 0.0)
     wanted = np.minimum(deficit, cfg.health_regen)
     per_point = max(cfg.health_regen_cost, 1e-9)
     affordable = np.where(cfg.health_regen_cost > 0, energy / per_point, wanted)

@@ -75,3 +75,10 @@ def test_full_health_needs_no_regen() -> None:
     health, spent = regenerate_health(np.array([1.0]), np.array([100.0]), cfg)
     assert np.isclose(health[0], 1.0)
     assert spent[0] == 0.0
+
+
+def test_fatal_damage_is_not_healed_away() -> None:
+    health, spent = regenerate_health(np.array([0.0, 0.5]), np.array([80.0, 80.0]), _cfg())
+    assert health[0] == 0.0
+    assert spent[0] == 0.0
+    assert health[1] > 0.5
