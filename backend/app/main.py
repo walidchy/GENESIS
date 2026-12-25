@@ -38,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.auto_migrate:
             database.migrate()
         app.state.db = database
-        app.state.sessions = SessionManager()
+        app.state.sessions = SessionManager(settings.max_live_sessions)
         try:
             yield
         finally:

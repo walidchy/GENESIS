@@ -47,7 +47,7 @@ class Settings(BaseSettings):
             "http://localhost:4173",
         ]
     )
-    max_live_sessions: int = Field(default=4, ge=1, le=32)
+    max_live_sessions: int = Field(default=8, ge=1, le=32)
     max_population_hard_limit: int = Field(default=5000, ge=10, le=100_000)
     batch_workers: int = Field(default=2, ge=1, le=16)
     max_upload_bytes: int = Field(default=64 * 1024 * 1024, ge=1024)
