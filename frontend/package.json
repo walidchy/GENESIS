@@ -46,6 +46,7 @@
     "@fontsource/ibm-plex-sans": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router": "^7.18.8"
+    "react-router": "^7.18.8",
+    "three": "^0.188.0"
   }
 }
