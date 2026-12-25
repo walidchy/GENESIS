@@ -56,7 +56,7 @@ def init_weights(
     return np.concatenate(blocks, axis=1)
 
 
-def _unpack(weights: FloatArray, arch: Architecture):
+def unpack(weights: FloatArray, arch: Architecture):
     """Yield ``(W, b)`` per layer; ``W`` is ``(N, out, in)`` and ``b`` is ``(N, out)``."""
     n = weights.shape[0]
     cursor = 0
@@ -72,7 +72,7 @@ def activations(weights: FloatArray, inputs: FloatArray, arch: Architecture) -> 
     """Every layer's activations, input first. The last entry is the action output ``(N, O)``."""
     x = np.asarray(inputs, dtype=np.float64)
     layers = [x]
-    for w, b in _unpack(weights, arch):
+    for w, b in unpack(weights, arch):
         x = np.tanh(np.einsum("noi,ni->no", w, x) + b)
         layers.append(x)
     return layers

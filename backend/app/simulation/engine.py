@@ -80,7 +80,7 @@ class Engine:
         self.food.seed_initial(self.streams["resources"])
         self.controller = make_controller(config)
         neural = config.organisms.controller == "neural"
-        self._arch = neural_architecture(config) if neural else None
+        self.architecture = neural_architecture(config) if neural else None
 
         self.tick = 0
         self.born_total = 0
@@ -89,6 +89,13 @@ class Engine:
         self.immigrated_total = 0
         self.deaths_by_cause = dict.fromkeys(DEATH_CAUSES, 0)
         self._killed_ids = np.empty(0, dtype=np.int64)
+        # What every organism sensed and did in the latest tick, for the inspector.
+        self.last_ids = np.empty(0, dtype=np.int64)
+        self.last_senses = np.empty((0, 0))
+        self.last_action = np.empty((0, 0))
+        # Where this tick's births and deaths happened, for display only: (x, y[, cause]).
+        self.births_now: tuple[FloatArray, ...] = (np.empty(0), np.empty(0))
+        self.deaths_now: tuple[FloatArray, ...] = (np.empty(0), np.empty(0), np.empty(0))
         self.active_events: list[ActiveEvent] = []
         self.event_log: list[dict] = []
         self.world_version = 0  # grows whenever the terrain itself changes
@@ -121,9 +128,11 @@ class Engine:
         return pop
 
     def _founder_brains(self, gen: np.random.Generator, n: int) -> FloatArray | None:
-        if self._arch is None:
+        if self.architecture is None:
             return None
-        return init_weights(gen, n, self._arch, self.config.organisms.neural.weight_init_scale)
+        return init_weights(
+            gen, n, self.architecture, self.config.organisms.neural.weight_init_scale
+        )
 
     def _place(self, n: int) -> tuple[FloatArray, FloatArray]:
         """Random positions clear of obstacles (a few resample rounds, then accept)."""
@@ -214,6 +223,8 @@ class Engine:
     # -- the tick -----------------------------------------------------------
     def step(self) -> None:
         self._begin_events()
+        self.births_now = (np.empty(0), np.empty(0))
+        self.deaths_now = (np.empty(0), np.empty(0), np.empty(0))
         pop = self.population
         if len(pop) > 0:
             food = NeighbourIndex(self.geometry, self.food.x, self.food.y)
@@ -226,6 +237,7 @@ class Engine:
 
             senses = sense(pop, food, others, temperature, capacity, hunters, self.climate.vision)
             action = self.controller.decide(pop, senses, self.streams["controllers"])
+            self.last_ids, self.last_senses, self.last_action = pop.id, senses, action
 
             self._move(pop, action)
             self._metabolize(pop, action, temperature, hazard, capacity)
@@ -243,6 +255,7 @@ class Engine:
             self._feed(pop, action, capacity, food)
             born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
             self.born_total += born
+            self.births_now = (pop.x[len(pop) - born :], pop.y[len(pop) - born :])
             self.blocked_total += blocked
             self.lineage.record_births(pop)
             self._die(pop)
@@ -341,6 +354,7 @@ class Engine:
         for code, count in enumerate(np.bincount(cause, minlength=len(DEATH_CAUSES))):
             self.deaths_by_cause[DEATH_CAUSES[code]] += int(count)
         self.dead_total += int(dead.sum())
+        self.deaths_now = (pop.x[dead], pop.y[dead], cause)
         self.lineage.record_deaths(pop.id[dead], self.tick + 1, cause)
         pop.keep(~dead)
 
