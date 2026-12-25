@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import Field, field_validator, model_validator
 
+from app.experiments.outcomes import OUTCOMES
 from app.simulation.config import ConfigModel, SimulationConfig
 from app.simulation.presets import get_preset
 
@@ -56,6 +57,17 @@ class ExperimentSpec(ConfigModel):
     seeds: list[int] = Field(min_length=1, max_length=64)
     ticks: int = Field(ge=10, le=MAX_TICKS)
     series_points: int = Field(120, ge=2, le=400, description="Samples kept of each time series.")
+    primary_outcome: str = Field(
+        "mean_population",
+        description="The outcome the question is about, named before the runs are seen.",
+    )
+
+    @field_validator("primary_outcome")
+    @classmethod
+    def _outcome(cls, outcome: str) -> str:
+        if outcome not in OUTCOMES:
+            raise ValueError(f"unknown outcome {outcome!r}; choose one of {sorted(OUTCOMES)}")
+        return outcome
 
     @field_validator("seeds")
     @classmethod
