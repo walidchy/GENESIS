@@ -1,0 +1,15 @@
+{
+  "name": "Predator and prey",
+  "question": "Does the time a hunter needs to digest a kill decide whether hunters and grazers coexist?",
+  "hypothesis": "A short handling time lets hunters overexploit the grazers and then starve; a long one keeps hunters rare. Coexistence with a sizeable hunter population should be most likely in between.",
+  "preset": "predator-prey",
+  "base": { "organisms": { "max_population": 4000 } },
+  "conditions": [
+    { "label": "handling 40", "overrides": { "predation.handling_time": 40 } },
+    { "label": "handling 100", "overrides": { "predation.handling_time": 100 } },
+    { "label": "handling 200", "overrides": { "predation.handling_time": 200 } }
+  ],
+  "seeds": [301, 302, 303, 304, 305, 306, 307, 308],
+  "ticks": 4000,
+  "primary_outcome": "mean_hunters"
+}

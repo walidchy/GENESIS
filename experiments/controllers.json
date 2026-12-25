@@ -1,0 +1,19 @@
+{
+  "name": "Controllers",
+  "question": "How much of a population's success comes from the way its members decide what to do?",
+  "hypothesis": "Hand-written foraging rules should carry the largest population, random actions the smallest, and neural networks that start with random weights should fall in between once selection has had time to act on them.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 600, "height": 600 },
+    "resources": { "initial_food": 200, "max_food": 450, "regen_rate": 2.0 },
+    "organisms": { "initial_population": 60, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "random", "overrides": { "organisms.controller": "random" } },
+    { "label": "rule", "overrides": { "organisms.controller": "rule" } },
+    { "label": "neural", "overrides": { "organisms.controller": "neural" } }
+  ],
+  "seeds": [201, 202, 203, 204, 205, 206, 207, 208],
+  "ticks": 3000,
+  "primary_outcome": "mean_population"
+}
