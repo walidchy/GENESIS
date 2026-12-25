@@ -11,6 +11,7 @@ import {
   parameterName,
   parseLevel,
   readSpecFile,
+  survivalAt,
   type Draft,
 } from './design';
 
@@ -138,5 +139,41 @@ describe('helpers', () => {
     expect(() => readSpecFile('{nope')).toThrow('not valid JSON');
     expect(() => readSpecFile('{"name": "x"}')).toThrow('not an experiment design');
     expect(() => readSpecFile('null')).toThrow('not an experiment design');
+  });
+
+  it('names the control condition by its label', () => {
+    const parameter = {
+      path: 'resources.regen_rate',
+      group: 'resources',
+      kind: 'number' as const,
+      value: 3,
+      minimum: 0,
+      maximum: 500,
+      choices: null,
+      description: '',
+    };
+    const draft: Draft = {
+      ...EMPTY_DRAFT,
+      name: 'Food',
+      question: 'More food?',
+      levels: ['1', '3', '6'],
+      control: 1,
+    };
+    expect(checkDraft(draft, parameter).spec?.control).toBe('regen rate 3');
+    expect(checkDraft({ ...draft, control: null }, parameter).spec?.control).toBeNull();
+    // a control that points past the last condition (a level was removed) is dropped
+    expect(
+      checkDraft({ ...draft, levels: ['1', '3'], control: 2 }, parameter).spec?.control,
+    ).toBeNull();
+  });
+
+  it('reads a survival curve as steps', () => {
+    const curve = { time: [40, 70], survival: [2 / 3, 1 / 3] };
+    expect(survivalAt(curve, 0)).toBe(1);
+    expect(survivalAt(curve, 39.9)).toBe(1);
+    expect(survivalAt(curve, 40)).toBeCloseTo(2 / 3);
+    expect(survivalAt(curve, 69)).toBeCloseTo(2 / 3);
+    expect(survivalAt(curve, 500)).toBeCloseTo(1 / 3);
+    expect(survivalAt({ time: [], survival: [] }, 500)).toBe(1);
   });
 });

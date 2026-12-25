@@ -15,6 +15,7 @@ import type {
 import { BandChart } from './BandChart';
 import { conditionColor, formatP, formatValue } from './design';
 import { StripPlot } from './StripPlot';
+import { SurvivalChart } from './SurvivalChart';
 
 const SERIES: [string, string][] = [
   ['population', 'Population'],
@@ -86,6 +87,7 @@ export function ResultView({
   const active = detail.status === 'queued' || detail.status === 'running';
   const share = detail.runs_total ? detail.runs_done / detail.runs_total : 0;
   const comparison = report?.comparison;
+  const anyExtinct = report?.survival.table.some((row) => (row[1] ?? 0) > 0) ?? false;
 
   return (
     <article className="mx-auto max-w-5xl space-y-8 p-5 sm:p-8">
@@ -286,8 +288,12 @@ export function ResultView({
                     <dd className="data text-xs text-mist-100">{testLine(comparison.check)}</dd>
                   </>
                 )}
-                <dt className="text-mist-400">Survival</dt>
-                <dd className="text-mist-100">{report.survival.interpretation}</dd>
+                {!anyExtinct && (
+                  <>
+                    <dt className="text-mist-400">Survival</dt>
+                    <dd className="text-mist-100">{report.survival.interpretation}</dd>
+                  </>
+                )}
               </dl>
               <div>
                 <h4 className="mb-2 text-xs font-medium text-mist-300">Assumptions</h4>
@@ -340,6 +346,116 @@ export function ResultView({
             </section>
           )}
 
+          {report && anyExtinct && (
+            <section className="panel space-y-4 p-5">
+              <div>
+                <h3 className="eyebrow">Survival of the runs</h3>
+                <p className="mt-2 text-sm text-mist-100">{report.survival.interpretation}</p>
+              </div>
+              <SurvivalChart
+                horizon={report.survival.horizon}
+                series={report.survival.labels.flatMap((label, i) => {
+                  const curve = report.survival.curves[label];
+                  return curve ? [{ label, color: conditionColor(i), curve }] : [];
+                })}
+              />
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs text-mist-400">
+                    <tr>
+                      <th className="py-1.5 pr-4 font-normal">Condition</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Runs extinct</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Median tick</th>
+                      <th className="py-1.5 text-right font-normal">Mean ticks alive</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.survival.labels.map((label) => {
+                      const curve = report.survival.curves[label];
+                      if (!curve) return null;
+                      return (
+                        <tr key={label} className="border-t border-abyss-600/60">
+                          <td className="py-1.5 pr-4 text-mist-100">{label}</td>
+                          <td className="data py-1.5 pr-4 text-right text-mist-100">
+                            {curve.observed} of {curve.n}
+                          </td>
+                          <td className="data py-1.5 pr-4 text-right text-mist-100">
+                            {curve.median === null
+                              ? 'over half survived'
+                              : formatValue(curve.median)}
+                          </td>
+                          <td className="data py-1.5 text-right text-mist-100">
+                            {formatValue(curve.restricted_mean)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-mist-400">
+                Kaplan–Meier estimate. A run that was still alive at its last tick counts as lasting
+                at least that long, not as an extinction.
+              </p>
+            </section>
+          )}
+
+          {report?.dynamics && (
+            <section className="panel space-y-4 p-5">
+              <div>
+                <h3 className="eyebrow">Hunters and grazers against the Lotka–Volterra model</h3>
+                <p className="mt-2 text-sm text-mist-100">{report.dynamics.interpretation}</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs text-mist-400">
+                    <tr>
+                      <th className="py-1.5 pr-4 font-normal">Condition</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Both alive at the end</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Grazers lost</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Hunters lost</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">Model&rsquo;s signs</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">R² grazers</th>
+                      <th className="py-1.5 pr-4 text-right font-normal">R² hunters</th>
+                      <th className="py-1.5 text-right font-normal">Cycles</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.dynamics.conditions.map((c) => (
+                      <tr key={c.label} className="border-t border-abyss-600/60">
+                        <td className="py-1.5 pr-4 text-mist-100">{c.label}</td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.coexisted} of {c.runs}
+                        </td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.grazers_lost}
+                        </td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.hunters_lost}
+                        </td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.consistent} of {c.fitted}
+                        </td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.median_r2_grazers === null ? '–' : formatValue(c.median_r2_grazers)}
+                        </td>
+                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          {c.median_r2_hunters === null ? '–' : formatValue(c.median_r2_hunters)}
+                        </td>
+                        <td className="data py-1.5 text-right text-mist-100">{c.cycles}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="list-disc space-y-1 pl-5 text-xs text-mist-400">
+                {report.dynamics.cautions.map((caution) => (
+                  <li key={caution}>{caution}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <h3 className="eyebrow">Over time</h3>
@@ -380,6 +496,14 @@ export function ResultView({
               finished {result.provenance.finished_at.replace('T', ' ').slice(0, 16)} UTC
             </p>
             <div className="flex flex-wrap gap-2">
+              <a
+                className="inline-flex h-8 items-center rounded-md border border-lumen-500/60 bg-lumen-500/10 px-2.5 text-xs text-lumen-200 hover:bg-lumen-500/20"
+                href={experimentsApi.reportUrl(detail.id, alpha, paired && pairable)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Printable report
+              </a>
               <a
                 className="inline-flex h-8 items-center rounded-md border border-abyss-500 bg-abyss-800/80 px-2.5 text-xs text-mist-100 hover:border-lumen-500/60 hover:text-lumen-200"
                 href={experimentsApi.exportUrl(detail.id, 'csv')}

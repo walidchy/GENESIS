@@ -35,4 +35,7 @@ export const experimentsApi = {
   remove: (id: number) => request<void>(`/experiments/${id}`, { method: 'DELETE' }),
   exportUrl: (id: number, format: 'json' | 'csv') =>
     `${API_BASE}/experiments/${id}/export?format=${format}`,
+  /** The printable research report, with the same test settings as the page. */
+  reportUrl: (id: number, alpha: number, paired: boolean) =>
+    `${API_BASE}/experiments/${id}/report?alpha=${alpha}&paired=${paired}`,
 };

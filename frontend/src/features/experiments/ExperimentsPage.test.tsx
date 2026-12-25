@@ -142,11 +142,57 @@ const COMPARE = {
     cautions: ['Only 3 runs in the smallest condition.'],
   },
   survival: {
-    labels: [],
-    columns: [],
-    table: [],
+    labels: ['low', 'high'],
+    columns: ['survived', 'extinct'],
+    table: [
+      [1, 2],
+      [3, 0],
+    ],
+    horizon: 100,
+    curves: {
+      low: {
+        time: [40, 70],
+        at_risk: [3, 2],
+        events: [1, 1],
+        survival: [2 / 3, 1 / 3],
+        n: 3,
+        observed: 2,
+        median: 70,
+        restricted_mean: 70,
+      },
+      high: {
+        time: [],
+        at_risk: [],
+        events: [],
+        survival: [],
+        n: 3,
+        observed: 0,
+        median: null,
+        restricted_mean: 100,
+      },
+    },
     test: null,
-    interpretation: 'Every run survived.',
+    time_test: null,
+    interpretation: 'Time to extinction did not clearly differ.',
+  },
+  dynamics: {
+    skip: 0.25,
+    conditions: [
+      {
+        label: 'low',
+        runs: 3,
+        coexisted: 1,
+        grazers_lost: 2,
+        hunters_lost: 0,
+        fitted: 3,
+        consistent: 1,
+        median_r2_grazers: 0.12,
+        median_r2_hunters: 0.2,
+        cycles: 0,
+      },
+    ],
+    interpretation: 'Hunters and grazers were both alive at the end in 1 of 3 runs.',
+    cautions: ['The model is a yardstick, not the rule of the engine.'],
   },
 };
 
@@ -244,5 +290,32 @@ describe('ExperimentsPage', () => {
     const rows = screen.getAllByRole('row');
     expect(rows[1]).toHaveTextContent('low3100');
     expect(rows[2]).toHaveTextContent('high3200');
+    expect(screen.getByRole('link', { name: 'Printable report' })).toHaveAttribute(
+      'href',
+      '/api/v1/experiments/7/report?alpha=0.05&paired=false',
+    );
+  });
+
+  it('shows when runs died out and how hunters and grazers compare with the model', async () => {
+    stubApi([BRIEF]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Food supply/ }));
+    expect(
+      await screen.findByText('Time to extinction did not clearly differ.'),
+    ).toBeInTheDocument();
+    const survival = screen
+      .getByRole('heading', { name: 'Survival of the runs' })
+      .closest('section');
+    expect(survival).toHaveTextContent('low2 of 37070');
+    expect(survival).toHaveTextContent('high0 of 3over half survived100');
+    expect(
+      screen.getByRole('img', { name: /Share of runs still alive over time/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Hunters and grazers were both alive at the end in 1 of 3 runs.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('The model is a yardstick, not the rule of the engine.'),
+    ).toBeInTheDocument();
   });
 });

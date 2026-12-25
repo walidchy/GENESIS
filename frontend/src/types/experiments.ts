@@ -32,6 +32,8 @@ export interface ExperimentSpec {
   preset: string | null;
   base: Record<string, unknown>;
   conditions: Condition[];
+  /** Label of the control condition: the others are compared with it and with nothing else. */
+  control?: string | null;
   seeds: number[];
   ticks: number;
   series_points?: number;
@@ -174,12 +176,51 @@ export interface Comparison {
   cautions: string[];
 }
 
+/** A Kaplan–Meier estimate: one entry per tick at which a run went extinct. */
+export interface SurvivalCurve {
+  time: number[];
+  at_risk: number[];
+  events: number[];
+  survival: number[];
+  n: number;
+  observed: number;
+  median: number | null;
+  /** Mean ticks alive, counted no further than the length of a run. */
+  restricted_mean: number;
+}
+
 export interface SurvivalReport {
   labels: string[];
   columns: string[];
   table: number[][];
+  horizon: number;
+  curves: Record<string, SurvivalCurve>;
+  /** Chi-square test on how many runs went extinct. */
   test: TestResult | null;
+  /** Log-rank test on when they did. */
+  time_test: TestResult | null;
   interpretation: string;
+}
+
+/** Hunters and grazers of one condition against the Lotka–Volterra model, counted in runs. */
+export interface DynamicsCondition {
+  label: string;
+  runs: number;
+  coexisted: number;
+  grazers_lost: number;
+  hunters_lost: number;
+  fitted: number;
+  consistent: number;
+  median_r2_grazers: number | null;
+  median_r2_hunters: number | null;
+  cycles: number;
+}
+
+export interface DynamicsReport {
+  skip: number;
+  conditions: DynamicsCondition[];
+  interpretation: string;
+  cautions: string[];
 }
 
 export interface CompareResponse {
@@ -187,4 +228,6 @@ export interface CompareResponse {
   declared_in_advance: boolean;
   comparison: Comparison;
   survival: SurvivalReport;
+  /** `null` when no run had hunters. */
+  dynamics: DynamicsReport | null;
 }
