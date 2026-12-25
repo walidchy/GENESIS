@@ -1,0 +1,23 @@
+{
+  "name": "Learning and instinct, scarce food",
+  "question": "Where food is so thin that finding it decides who lives, does learning during life help a population, compared with inheriting behaviour alone?",
+  "hypothesis": "Stated after a two-seed pilot on other seeds. Organisms that inherit their action values and also learn (hybrid) sustain a larger population than organisms that only inherit them (instinct). Organisms that must learn everything again in each life (qlearning) sustain a smaller one. Random movers die out.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 40, "max_food": 40, "regen_rate": 1.2 },
+    "organisms": { "initial_population": 110, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "instinct", "overrides": { "organisms.controller": "instinct" } },
+    { "label": "hybrid", "overrides": { "organisms.controller": "hybrid" } },
+    { "label": "qlearning", "overrides": { "organisms.controller": "qlearning" } },
+    { "label": "neural", "overrides": { "organisms.controller": "neural" } },
+    { "label": "rule", "overrides": { "organisms.controller": "rule" } },
+    { "label": "random", "overrides": { "organisms.controller": "random" } }
+  ],
+  "control": "instinct",
+  "seeds": [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010],
+  "ticks": 8000,
+  "primary_outcome": "mean_population"
+}
