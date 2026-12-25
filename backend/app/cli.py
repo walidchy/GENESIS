@@ -7,8 +7,9 @@
 
 A run builds the engine from a preset (optionally overridden by ``--seed`` or a JSON
 ``--config`` file), advances it, prints periodic progress and a final summary, and can write
-the full metrics history to JSON. The CLI imports only the engine, so it is a faithful way to
-reproduce and inspect a run outside the server.
+the full metrics history to JSON. The CLI imports only the engine (plus the helper that reads
+the git commit for an experiment's provenance), so it is a faithful way to reproduce and
+inspect a run outside the server.
 
 An experiment file is an :class:`~app.experiments.spec.ExperimentSpec` as JSON. Every
 (condition, seed) cell runs in its own process; the result and one CSV row per run are written
@@ -23,6 +24,7 @@ import re
 import sys
 from pathlib import Path
 
+from app.core.buildinfo import git_commit
 from app.experiments.runner import (
     compare_outcome,
     compare_survival,
@@ -96,7 +98,9 @@ def _experiment(args: argparse.Namespace) -> int:
         if not args.quiet:
             print(f"\r  runs finished: {done}/{total}", end="", flush=True)
 
-    result = run_experiment(spec, workers=args.workers, on_progress=progress)
+    result = run_experiment(
+        spec, workers=args.workers, on_progress=progress, git_commit=git_commit()
+    )
     say(
         f"\n  {result['provenance']['wall_seconds']} s on {result['provenance']['workers']} workers"
     )
