@@ -27,6 +27,7 @@ from app.analytics import stats
 from app.analytics.compare import compare_groups
 from app.analytics.distributions import t_ppf
 from app.analytics.metrics import KEY_TRAITS
+from app.analytics.survival import kaplan_meier, log_rank
 from app.experiments.outcomes import OUTCOMES, measure_all
 from app.experiments.spec import ExperimentSpec
 from app.simulation.config import SimulationConfig
@@ -281,33 +282,85 @@ def design_cautions(result: dict) -> list[str]:
     return cautions
 
 
-def compare_survival(result: dict) -> dict:
-    """Did the share of surviving runs differ between conditions? Chi-square on the counts."""
+def survival_times(result: dict) -> dict[str, tuple[list[float], list[bool]]]:
+    """Per condition: how long each run was watched, and whether it ended in an extinction.
+
+    A run that was still alive at its last tick is censored: it lasted at least that long.
+    """
+    times: dict[str, tuple[list[float], list[bool]]] = {
+        condition["label"]: ([], []) for condition in result["conditions"]
+    }
+    for run in result["runs"]:
+        durations, seen = times[run["condition"]]
+        extinct = run["extinct_at"] is not None
+        durations.append(float(run["extinct_at"] if extinct else run["ticks_run"]))
+        seen.append(extinct)
+    return times
+
+
+def compare_survival(result: dict, alpha: float = 0.05) -> dict:
+    """Did runs of some conditions die out more often, or sooner?
+
+    Two questions, two tests. *How many* runs went extinct is a chi-square test on the counts.
+    *When* they did is a log-rank test on the Kaplan-Meier curves, which also uses the runs
+    that survived to the end as "lasted at least this long".
+    """
     table = [
         [condition["runs"] - condition["extinctions"], condition["extinctions"]]
         for condition in result["conditions"]
     ]
     labels = [condition["label"] for condition in result["conditions"]]
-    report: dict = {"labels": labels, "columns": ["survived", "extinct"], "table": table}
+    times = survival_times(result)
+    horizon = float(result["spec"]["ticks"])
+    curves = {}
+    for label, (durations, seen) in times.items():
+        if not durations:
+            continue
+        curve = kaplan_meier(durations, seen)
+        curves[label] = {**curve.to_dict(), "restricted_mean": curve.restricted_mean(horizon)}
+    report: dict = {
+        "labels": labels,
+        "columns": ["survived", "extinct"],
+        "table": table,
+        "horizon": horizon,
+        "curves": curves,
+        "test": None,
+        "time_test": None,
+    }
     survived, extinct = (sum(row[i] for row in table) for i in (0, 1))
-    if len(table) < 2 or survived == 0 or extinct == 0:
-        report["test"] = None
+    if len(table) < 2 or extinct == 0:
         report["interpretation"] = (
-            "Every run survived."
-            if extinct == 0
-            else "Every run went extinct."
-            if survived == 0
-            else "One condition cannot be compared with itself."
+            "Every run survived." if extinct == 0 else "One condition cannot be compared."
         )
         return report
-    test = stats.chi_square(table)
-    report["test"] = test.to_dict()
-    report["interpretation"] = (
-        f"Survival {'differed' if test.p_value < 0.05 else 'did not clearly differ'} between "
-        f"conditions (χ²({test.df[0]:.0f}) = {test.statistic:.3g}, p = {test.p_value:.3f}, "
-        f"Cramér's V = {test.effect_size:.2f})."
-        + (" Expected counts are small, so the p-value is approximate." if test.notes else "")
-    )
+
+    sentences = []
+    if survived == 0:
+        sentences.append("Every run went extinct.")
+    else:
+        test = stats.chi_square(table)
+        report["test"] = test.to_dict()
+        sentences.append(
+            f"The share of runs that went extinct "
+            f"{'differed' if test.p_value < alpha else 'did not clearly differ'} between "
+            f"conditions (χ²({test.df[0]:.0f}) = {test.statistic:.3g}, "
+            f"p = {test.p_value:.3f}, Cramér's V = {test.effect_size:.2f})."
+            + (" Expected counts are small, so that p-value is approximate." if test.notes else "")
+        )
+    try:
+        timing = log_rank(times)
+    except ValueError:
+        sentences.append("The times of extinction could not be compared.")
+    else:
+        report["time_test"] = timing.to_dict()
+        sentences.append(
+            f"Time to extinction "
+            f"{'differed' if timing.p_value < alpha else 'did not clearly differ'} "
+            f"(log-rank χ²({timing.df[0]:.0f}) = {timing.statistic:.3g}, "
+            f"p = {timing.p_value:.3f}); runs alive at the end count as lasting at least "
+            "that long."
+        )
+    report["interpretation"] = " ".join(sentences)
     return report
 
 

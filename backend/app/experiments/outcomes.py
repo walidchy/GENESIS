@@ -30,6 +30,15 @@ def _late_mean(name: str) -> Callable[[dict], float]:
     return measure
 
 
+def _late_difference(name: str, minus: str) -> Callable[[dict], float]:
+    def measure(run: dict) -> float:
+        values = [a - b for a, b in zip(run["series"][name], run["series"][minus], strict=True)]
+        late = values[len(values) // 2 :]
+        return float(sum(late) / len(late))
+
+    return measure
+
+
 def _final(name: str) -> Callable[[dict], float]:
     return lambda run: float(run["final"][name])
 
@@ -87,6 +96,13 @@ OUTCOMES: dict[str, Outcome] = {
             "organisms",
             "Time-average number of organisms with carnivory above the hunting threshold.",
             _late_mean("hunters"),
+        ),
+        Outcome(
+            "mean_grazers",
+            "Mean grazers, second half",
+            "organisms",
+            "Time-average number of organisms below the hunting threshold.",
+            _late_difference("population", "hunters"),
         ),
         Outcome(
             "max_generation",

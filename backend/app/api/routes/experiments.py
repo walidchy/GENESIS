@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from app.analytics.compare import compare_groups
 from app.api.jobs import ExperimentJobs
+from app.experiments.dynamics import compare_dynamics
 from app.experiments.outcomes import OUTCOMES
 from app.experiments.parameters import describe_parameters
 from app.experiments.runner import compare_outcome, compare_survival, to_csv
@@ -131,7 +132,8 @@ def compare_experiment(
         "outcome": outcome,
         "declared_in_advance": outcome == result["spec"]["primary_outcome"],
         "comparison": comparison,
-        "survival": compare_survival(result),
+        "survival": compare_survival(result, alpha),
+        "dynamics": compare_dynamics(result),
     }
 
 
