@@ -5,8 +5,18 @@
  * backend (see vite.config.ts). Errors use the backend's envelope
  * `{"error": {"code", "message", "details"}}` and surface as {@link ApiError}.
  */
-import type { ControlRequest, Preset, SessionSummary, WorldSummary, Frame } from '../types/api';
-import type { HealthResponse } from '../types/api';
+import type {
+  ControlRequest,
+  EventSpec,
+  Frame,
+  HealthResponse,
+  OrganismReport,
+  Preset,
+  SessionSummary,
+  SpeciesTree,
+  TimelineData,
+  WorldSummary,
+} from '../types/api';
 
 export const API_BASE = '/api/v1';
 
@@ -82,6 +92,29 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  timeline: (id: string, signal?: AbortSignal) =>
+    request<TimelineData>(`/sessions/${id}/timeline?points=360`, { signal }),
+  species: (id: string, signal?: AbortSignal) =>
+    request<SpeciesTree>(`/sessions/${id}/species`, { signal }),
+  organism: (id: string, organism: number, signal?: AbortSignal) =>
+    request<OrganismReport>(`/sessions/${id}/organisms/${organism}`, { signal }),
+  trigger: (id: string, event: EventSpec) =>
+    request<SessionSummary>(`/sessions/${id}/events`, {
+      method: 'POST',
+      body: JSON.stringify(event),
+    }),
+  branch: (id: string, body: { tick: number; name?: string; event?: EventSpec }) =>
+    request<SessionSummary>(`/sessions/${id}/branch`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  restore: (file: Blob) =>
+    request<SessionSummary>('/sessions/restore', {
+      method: 'POST',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
+  snapshotUrl: (id: string) => `${API_BASE}/sessions/${id}/snapshot`,
   deleteSession: (id: string) => request<void>(`/sessions/${id}`, { method: 'DELETE' }),
 };
 

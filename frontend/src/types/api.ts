@@ -33,6 +33,12 @@ export interface SessionSummary {
   deaths: number;
   max_generation: number;
   controller: string;
+  /** Measured ticks per second, which can be lower than the requested speed. */
+  rate: number;
+  predation: boolean;
+  /** Set for a branch: the session it came from and the tick where it departs. */
+  parent: string | null;
+  branch_tick: number | null;
 }
 
 /** Population metrics sampled by the engine (see app/analytics/metrics.py). */
@@ -52,6 +58,9 @@ export interface Metrics {
   deaths: number;
   deaths_by_cause: Record<string, number>;
   blocked_births: number;
+  hunters: number;
+  species: number;
+  immigrants: number;
 }
 
 /** The static backdrop, sent once per session. */
@@ -65,6 +74,28 @@ export interface WorldSummary {
   biomes: number[][];
   obstacles: { x: number; y: number; r: number }[];
   food_colour: string;
+  /** 0 = wet lowland, 1 = dry highland. Drawn as height; it has no effect on organisms. */
+  relief: number[][];
+  /** Grows when the terrain itself changes (a meteor scorched it). */
+  version: number;
+}
+
+export type EventKind = 'drought' | 'bloom' | 'heatwave' | 'cold_snap' | 'meteor' | 'migration';
+
+export interface EventSpec {
+  kind: EventKind;
+  duration?: number;
+  strength?: number;
+  x?: number;
+  y?: number;
+  radius?: number;
+  count?: number;
+}
+
+export interface LoggedEvent extends Required<EventSpec> {
+  tick: number;
+  source: 'manual' | 'scheduled';
+  effect: Record<string, number>;
 }
 
 /** One tick of dynamic state. */
@@ -78,12 +109,110 @@ export interface Frame {
     size: number[];
     energy: number[];
     generation: number[];
+    speed: number[];
+    health: number[];
+    species: number[];
+    /** Carnivory gene: 0 = grazer, 1 = hunter. */
+    diet: number[];
+    /** Top speed in u/tick; shapes the body. */
+    swift: number[];
   };
   food: { x: number[]; y: number[] };
+  climate: { light: number; temperature: number; growth: number; season: string | null };
+  events: { kind: EventKind; strength: number; ends: number }[];
+  world_version: number;
+  status: SessionStatus;
+  rate: number;
+  /** Births and deaths since the previous frame, where they happened. */
+  births_at: [number, number][];
+  deaths_at: [number, number, number][];
+  new_events: LoggedEvent[];
   metrics: Metrics;
 }
 
-export type StreamMessage = { type: 'world'; data: WorldSummary } | { type: 'frame'; data: Frame };
+export type StreamMessage =
+  { type: 'world'; data: WorldSummary } | { type: 'frame'; data: Frame; world?: WorldSummary };
+
+/** Metric samples as parallel columns; every value was recorded by the engine. */
+export type MetricSeries = Record<string, number[]> & { tick: number[]; population: number[] };
+
+export interface TimelineData {
+  tick: number;
+  origin: number;
+  keyframes: number[];
+  parent: string | null;
+  branch_tick: number | null;
+  series: MetricSeries;
+  events: LoggedEvent[];
+}
+
+export interface SpeciesNode {
+  id: number;
+  name: string;
+  parent: number | null;
+  born: number;
+  extinct: number | null;
+  peak: number;
+  population: number;
+  history: [number, number][];
+  traits: Record<string, number>;
+}
+
+export interface SpeciesTree {
+  tick: number;
+  total: number;
+  living: number;
+  species: SpeciesNode[];
+}
+
+export interface GeneReport {
+  name: string;
+  gene: number;
+  value: number;
+  population: number;
+  lo: number;
+  hi: number;
+}
+
+export interface NetworkReport {
+  inputs: string[];
+  outputs: string[];
+  activations: number[][];
+  /** Per layer, `weights[out][in]`. */
+  weights: number[][][];
+}
+
+export interface OrganismReport {
+  id: number;
+  alive: boolean;
+  born: number;
+  died: number | null;
+  cause: string | null;
+  generation: number;
+  parent: number | null;
+  founder: number;
+  children: number;
+  children_alive: number;
+  ancestors: number[];
+  species: number;
+  species_name: string;
+  body: {
+    x: number;
+    y: number;
+    speed: number;
+    energy: number;
+    capacity: number;
+    health: number;
+    age: number;
+    lifespan: number;
+    digesting: number;
+    hunter: boolean;
+  } | null;
+  genes: GeneReport[] | null;
+  senses: Record<string, number> | null;
+  action: { turn: number; throttle: number; eat: boolean } | null;
+  network: NetworkReport | null;
+}
 
 export type ControlAction = 'play' | 'pause' | 'step' | 'speed' | 'reset';
 
