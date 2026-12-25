@@ -138,3 +138,16 @@ def test_both_boundaries_run(boundary: str) -> None:
     )
     engine.run(120)
     assert engine.tick == 120
+
+
+def test_a_lethal_environment_kills_by_damage() -> None:
+    engine = Engine(
+        _config(
+            world={"width": 400, "height": 400, "biome_layout": "uniform", "obstacle_count": 0}
+            | {"uniform_biome": "volcanic"},
+            organisms={"initial_population": 30, "metabolism": {"hazard_scale": 10}},
+        )
+    )
+    engine.run(5)
+    assert len(engine.population) == 0
+    assert engine.deaths_by_cause["damage"] == 30
