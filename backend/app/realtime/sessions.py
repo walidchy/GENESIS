@@ -66,6 +66,7 @@ class Session:
         self._births: list[tuple[float, float]] = []
         self._deaths: list[tuple[float, float, int]] = []
         self._sent_world = self.engine.world_version
+        self._sent_events = len(self.engine.event_log)
         self._lock = asyncio.Lock()
         self._subscribers: set[asyncio.Queue] = set()
         self._task: asyncio.Task | None = None
@@ -109,6 +110,7 @@ class Session:
             self.engine = Engine(self.config)
             self.timeline = Timeline(self.engine)
             self._births, self._deaths = [], []
+            self._sent_events = 0
 
         await self.run(rebuild)
         self.parent = self.branch_tick = None
@@ -138,6 +140,7 @@ class Session:
             "rate": round(self.rate, 1),
             "births_at": self._births,
             "deaths_at": self._deaths,
+            "new_events": self.engine.event_log[self._sent_events :],
         }
 
     def summary(self) -> dict:
@@ -183,6 +186,7 @@ class Session:
         """The next message, encoded once for all viewers. Carries the world when it changed."""
         message: dict = {"type": "frame", "data": self.snapshot()}
         self._births, self._deaths = [], []
+        self._sent_events = len(self.engine.event_log)
         if self.engine.world_version != self._sent_world:
             self._sent_world = self.engine.world_version
             message["world"] = self.world()
