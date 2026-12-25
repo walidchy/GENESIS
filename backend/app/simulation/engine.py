@@ -8,11 +8,12 @@ over the population:
 3. **decide**     — the controller turns senses into (turn, throttle, eat)
 4. **move**       — turn, accelerate toward the throttle, step, bounce off walls and rocks
 5. **metabolize** — pay maintenance, movement, thermal and eat-attempt energy; take damage; heal
-6. **feed**       — organisms touching food eat it (one pellet per eater, one eater per pellet)
-7. **reproduce**  — eligible organisms produce mutated offspring
-8. **die**        — remove the starved, the fatally damaged and the old, recording the cause
-9. **regrow**     — the food field regenerates
+6. **hunt**       — hunters in contact with a grazer strike it (only when predation is enabled)
+7. **feed**       — organisms touching food eat it (one pellet per eater, one eater per pellet)
+8. **reproduce**  — eligible organisms produce mutated offspring
+9. **die**        — remove the killed, starved, fatally damaged and old, recording the cause
 10. **advance**   — age organisms, tick down digestion and reproduction timers
+11. **regrow**    — the food field regenerates
 
 Determinism: the same config and seed give byte-identical state, because every random draw
 comes from a named stream and the phases run in this fixed order. Nothing is scripted to look
@@ -29,6 +30,7 @@ from numpy.typing import NDArray
 from app.analytics.metrics import sample as sample_metrics
 from app.environment.resources import FoodField
 from app.environment.terrain import build_terrain
+from app.evolution.predation import hunt, hunter_mask, plant_yield
 from app.evolution.reproduction import reproduce
 from app.genetics.genome import found as found_genes
 from app.neural.network import init_weights
@@ -50,7 +52,7 @@ from app.simulation.spatial import NeighbourIndex, first_per_query
 
 FloatArray = NDArray[np.float64]
 
-DEATH_CAUSES = ("starvation", "damage", "old_age")
+DEATH_CAUSES = ("starvation", "damage", "old_age", "predation")
 
 
 class Engine:
@@ -73,6 +75,7 @@ class Engine:
         self.dead_total = 0
         self.blocked_total = 0
         self.deaths_by_cause = dict.fromkeys(DEATH_CAUSES, 0)
+        self._killed_ids = np.empty(0, dtype=np.int64)
         self.population = self._found_population()
         self.history: list[dict] = []
         self._record_metrics()
@@ -80,8 +83,15 @@ class Engine:
     # -- founding -----------------------------------------------------------
     def _found_population(self) -> Population:
         org = self.config.organisms
-        n = org.initial_population
-        genes = found_genes(self.streams["founders"], n, org.founders, org.founder_spread)
+        gen, spread = self.streams["founders"], org.founder_spread
+        predation = self.config.predation
+        genes = np.concatenate(
+            [
+                found_genes(gen, org.initial_population, org.founders, spread),
+                found_genes(gen, predation.initial_hunters, predation.hunters, spread),
+            ]
+        )
+        n = genes.shape[0]
         x, y = self._place(n)
         heading = self.streams["founders"].uniform(-np.pi, np.pi, n)
         weights = (
@@ -121,11 +131,24 @@ class Engine:
             _, temperature, _, hazard = self.terrain.sample(pop.x, pop.y)
             capacity = pop.capacity(self.config.organisms.metabolism.energy_capacity)
 
-            senses = sense(pop, food, others, temperature, capacity)
+            hunters = hunter_mask(pop, self.config.predation)
+
+            senses = sense(pop, food, others, temperature, capacity, hunters)
             action = self.controller.decide(pop, senses, self.streams["controllers"])
 
             self._move(pop, action)
             self._metabolize(pop, action, temperature, hazard, capacity)
+            killed = hunt(
+                pop,
+                hunters,
+                action[:, EAT] > 0.5,
+                capacity,
+                self.config.predation,
+                self.geometry,
+                self.streams["predation"],
+            )
+            self._killed_ids = pop.id[killed]
+            pop.health[killed] = 0.0
             self._feed(pop, action, capacity, food)
             born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
             self.born_total += born
@@ -187,7 +210,7 @@ class Engine:
     def _feed(
         self, pop: Population, action: FloatArray, capacity: FloatArray, food: NeighbourIndex
     ) -> None:
-        wants = (action[:, EAT] > 0.5) & (pop.handling <= 0.0)
+        wants = (action[:, EAT] > 0.5) & (pop.handling <= 0.0) & (pop.health > 0.0)
         if not wants.any() or self.food.count == 0:
             return
         # Each hungry organism targets its nearest pellet; each pellet feeds its nearest organism.
@@ -203,7 +226,8 @@ class Engine:
         taken = winner[winner >= 0]
         fed = eater[taken]
         pellets = pellet[taken]
-        gain = self.config.resources.food_energy
+        digested = plant_yield(pop.phenotype["carnivory"][fed], self.config.predation)
+        gain = self.config.resources.food_energy * digested
         pop.energy[fed] = np.minimum(pop.energy[fed] + gain, capacity[fed])
         efficiency = pop.phenotype["metabolic_efficiency"][fed]
         pop.handling[fed] = self.config.organisms.metabolism.handling_time * (1.0 + efficiency)
@@ -211,15 +235,17 @@ class Engine:
 
     def _die(self, pop: Population) -> None:
         lifespan = pop.phenotype["lifespan"]
+        killed = np.isin(pop.id, self._killed_ids)
         starved = pop.energy <= 0.0
         damaged = pop.health <= 0.0
         old = pop.age >= lifespan
-        dead = starved | damaged | old
+        dead = killed | starved | damaged | old
         if not dead.any():
             return
-        self.deaths_by_cause["starvation"] += int(starved.sum())
-        self.deaths_by_cause["damage"] += int((damaged & ~starved).sum())
-        self.deaths_by_cause["old_age"] += int((old & ~starved & ~damaged).sum())
+        # One cause per death: the first that applies, in this order.
+        cause = np.select([killed, starved, damaged], [3, 0, 1], default=2)[dead]
+        for code, count in enumerate(np.bincount(cause, minlength=len(DEATH_CAUSES))):
+            self.deaths_by_cause[DEATH_CAUSES[code]] += int(count)
         self.dead_total += int(dead.sum())
         pop.keep(~dead)
 
@@ -242,6 +268,7 @@ class Engine:
         record["deaths"] = self.dead_total
         record["deaths_by_cause"] = dict(self.deaths_by_cause)
         record["blocked_births"] = self.blocked_total
+        record["hunters"] = int(hunter_mask(self.population, self.config.predation).sum())
         self.history.append(record)
 
     @property

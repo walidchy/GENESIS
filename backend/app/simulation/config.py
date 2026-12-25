@@ -112,6 +112,15 @@ class FounderTraits(ConfigModel):
         8.0, ge=2, le=25, description="Temperature deviation tolerated without stress."
     )
     pigment: float = Field(0.5, ge=0, le=1, description="Neutral colour marker (no effect).")
+    carnivory: float = Field(
+        0.0,
+        ge=0,
+        le=1,
+        description=(
+            "Diet: 0 = pure grazer, 1 = pure hunter. Better meat digestion means worse plant "
+            "digestion. Has no effect while predation is disabled."
+        ),
+    )
 
 
 class MetabolismConfig(ConfigModel):
@@ -253,6 +262,41 @@ class OrganismConfig(ConfigModel):
     )
 
 
+def _hunter_founders() -> FounderTraits:
+    return FounderTraits(
+        size=1.35, max_speed=2.8, sensor_range=85.0, offspring_investment=0.35, carnivory=0.9
+    )
+
+
+class PredationConfig(ConfigModel):
+    """Hunting between organisms. Diet itself is the heritable ``carnivory`` gene."""
+
+    enabled: bool = Field(False, description="Whether organisms can hunt each other.")
+    initial_hunters: int = Field(
+        0, ge=0, le=2000, description="Founders added with the hunter traits below."
+    )
+    hunters: FounderTraits = Field(default_factory=_hunter_founders)
+    hunter_threshold: float = Field(
+        0.5, gt=0, le=1, description="Carnivory from which an organism strikes others."
+    )
+    plant_penalty: float = Field(
+        0.9, ge=0, le=1, description="Plant energy lost by a full carnivore (fraction)."
+    )
+    meat_efficiency: float = Field(
+        0.75, ge=0, le=1, description="Carcass energy a full carnivore can use (fraction)."
+    )
+    body_energy: float = Field(
+        25.0, ge=0, le=1000, description="Energy in the body of a size-1 organism (EU)."
+    )
+    strike_success: float = Field(
+        0.5, ge=0, le=1, description="Chance that a strike on an equal-sized target kills."
+    )
+    strike_cost: float = Field(0.4, ge=0, le=50, description="Energy spent per strike (EU).")
+    handling_time: int = Field(
+        60, ge=0, le=2000, description="Ticks a hunter digests before it can strike again."
+    )
+
+
 class MetricsConfig(ConfigModel):
     sample_interval: int = Field(10, ge=1, le=10000, description="Ticks between metric samples.")
     diversity_sample_size: int = Field(
@@ -270,12 +314,16 @@ class SimulationConfig(ConfigModel):
     world: WorldConfig = Field(default_factory=WorldConfig)
     resources: ResourceConfig = Field(default_factory=ResourceConfig)
     organisms: OrganismConfig = Field(default_factory=OrganismConfig)
+    predation: PredationConfig = Field(default_factory=PredationConfig)
     metrics: MetricsConfig = Field(default_factory=MetricsConfig)
 
     @model_validator(mode="after")
     def _check_population(self) -> SimulationConfig:
-        if self.organisms.initial_population > self.organisms.max_population:
-            raise ValueError("initial_population must not exceed max_population")
+        founders = self.organisms.initial_population + self.predation.initial_hunters
+        if founders > self.organisms.max_population:
+            raise ValueError("initial_population plus hunters must not exceed max_population")
+        if self.predation.initial_hunters and not self.predation.enabled:
+            raise ValueError("initial_hunters needs predation.enabled")
         return self
 
     def with_overrides(self, overrides: dict[str, Any]) -> SimulationConfig:
