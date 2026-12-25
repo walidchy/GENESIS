@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import multiprocessing
 import os
 import platform
 import threading
@@ -65,14 +66,30 @@ def _series(history: list[dict], ticks: int, interval: int, points: int) -> dict
     return columns
 
 
-def run_once(payload: str) -> dict:
-    """Run one cell. ``payload`` is JSON: condition, seed, ticks, points and the full config."""
+_stop_event = None  # in a worker process: the experiment's shared stop flag
+CHECK_EVERY = 32  # ticks between looks at the stop flag
+
+
+def _init_worker(event) -> None:  # type: ignore[no-untyped-def]
+    global _stop_event
+    _stop_event = event
+
+
+def run_once(payload: str, should_stop: Callable[[], bool] | None = None) -> dict:
+    """Run one cell. ``payload`` is JSON: condition, seed, ticks, points and the full config.
+
+    Raises :class:`Cancelled` within ``CHECK_EVERY`` ticks of the stop flag being raised.
+    """
+    if should_stop is None and _stop_event is not None:
+        should_stop = _stop_event.is_set
     job = json.loads(payload)
     config = SimulationConfig.model_validate(job["config"])
     engine = Engine(config)
     started = time.perf_counter()
     extinct_at = None
-    for _ in range(job["ticks"]):
+    for tick in range(job["ticks"]):
+        if should_stop is not None and tick % CHECK_EVERY == 0 and should_stop():
+            raise Cancelled
         engine.step()
         if len(engine.population) == 0 and not engine.queued_events:
             extinct_at = engine.tick
@@ -185,22 +202,24 @@ def run_experiment(
             on_progress(done, len(payloads))
 
     if workers == 1:
+        should_stop = cancel.is_set if cancel is not None else None
         for index, payload in enumerate(payloads):
-            if cancel is not None and cancel.is_set():
-                raise Cancelled
-            finished(index, run_once(payload))
+            finished(index, run_once(payload, should_stop))
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        context = multiprocessing.get_context("spawn")  # the same on every platform
+        stop = context.Event()
+        with ProcessPoolExecutor(
+            max_workers=workers, mp_context=context, initializer=_init_worker, initargs=(stop,)
+        ) as pool:
             pending = {pool.submit(run_once, payload): i for i, payload in enumerate(payloads)}
             while pending:
                 ready, _ = wait(pending, timeout=0.25, return_when=FIRST_COMPLETED)
-                for future in ready:
-                    finished(pending.pop(future), future.result())
                 if cancel is not None and cancel.is_set():
-                    for future in pending:
-                        future.cancel()
+                    stop.set()  # running cells stop within a few ticks
                     pool.shutdown(wait=True, cancel_futures=True)
                     raise Cancelled
+                for future in ready:
+                    finished(pending.pop(future), future.result())
 
     complete = [run for run in runs if run is not None]
     return {
