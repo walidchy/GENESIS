@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import threading
+import time
 
 import pytest
 from pydantic import ValidationError
@@ -147,6 +148,21 @@ def test_progress_is_reported_and_cancelling_stops_the_experiment():
     stop = threading.Event()
     with pytest.raises(Cancelled):
         run_experiment(spec(), workers=1, on_progress=lambda d, n: stop.set(), cancel=stop)
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_cancelling_interrupts_runs_that_are_under_way(workers):
+    long = spec(ticks=60_000, seeds=[1, 2])
+    stop = threading.Event()
+    timer = threading.Timer(1.5 if workers == 1 else 4.0, stop.set)
+    timer.start()
+    started = time.perf_counter()
+    try:
+        with pytest.raises(Cancelled):
+            run_experiment(long, workers=workers, cancel=stop)
+    finally:
+        timer.cancel()
+    assert time.perf_counter() - started < 25  # far less than four runs of 60,000 ticks
 
 
 def test_extinction_is_an_outcome_not_an_error():
