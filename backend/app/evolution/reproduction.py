@@ -94,6 +94,7 @@ def reproduce(
         "lineage": pop.lineage[ready],
         "generation": pop.generation[ready] + 1,
         "parent": pop.id[ready],
+        "species": pop.species[ready],
         "birth_tick": np.full(ready.size, tick, dtype=np.int64),
         "x": cx,
         "y": cy,

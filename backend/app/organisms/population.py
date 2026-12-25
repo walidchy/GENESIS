@@ -25,11 +25,12 @@ IntArray = NDArray[np.int64]
 BASE_RADIUS = 3.0  # body radius (u) of a size-1 organism
 
 # Per-organism scalar state carried through birth and death.
-_SCALARS: tuple[str, ...] = (
+POPULATION_FIELDS: tuple[str, ...] = (
     "id",
     "lineage",
     "generation",
     "parent",
+    "species",
     "birth_tick",
     "x",
     "y",
@@ -41,19 +42,19 @@ _SCALARS: tuple[str, ...] = (
     "handling",
     "repro_timer",
 )
-_INT_FIELDS = frozenset({"id", "lineage", "generation", "parent", "birth_tick"})
+_INT_FIELDS = frozenset({"id", "lineage", "generation", "parent", "species", "birth_tick"})
 
 
 class Population:
     """Live organisms as parallel arrays, with cached phenotype expression."""
 
     def __init__(self) -> None:
-        for name in _SCALARS:
+        for name in POPULATION_FIELDS:
             setattr(self, name, np.empty(0, dtype=np.int64 if name in _INT_FIELDS else np.float64))
         self.genes: FloatArray = np.empty((0, GENE_COUNT), dtype=np.float64)
         self.weights: FloatArray = np.empty((0, 0), dtype=np.float64)
         self.phenotype: dict[str, FloatArray] = {}
-        self._next_id = 0
+        self.next_id = 0
         self.refresh_phenotype()
 
     def __len__(self) -> int:
@@ -76,15 +77,15 @@ class Population:
 
     # -- identity -----------------------------------------------------------
     def allocate_ids(self, n: int) -> IntArray:
-        ids = np.arange(self._next_id, self._next_id + n, dtype=np.int64)
-        self._next_id += n
+        ids = np.arange(self.next_id, self.next_id + n, dtype=np.int64)
+        self.next_id += n
         return ids
 
     # -- growth and culling -------------------------------------------------
     def keep(self, mask: NDArray[np.bool_]) -> None:
         """Retain only organisms where ``mask`` is true (death removes the rest)."""
         mask = np.asarray(mask, dtype=bool)
-        for name in _SCALARS:
+        for name in POPULATION_FIELDS:
             setattr(self, name, getattr(self, name)[mask])
         self.genes = self.genes[mask]
         self.weights = self.weights[mask]
@@ -94,7 +95,7 @@ class Population:
         self, columns: dict[str, np.ndarray], genes: FloatArray, weights: FloatArray
     ) -> None:
         """Add offspring columns to every array and refresh the phenotype."""
-        for name in _SCALARS:
+        for name in POPULATION_FIELDS:
             setattr(self, name, np.concatenate([getattr(self, name), np.asarray(columns[name])]))
         self.genes = np.concatenate([self.genes, np.asarray(genes, dtype=np.float64)])
         self.weights = np.concatenate([self.weights, np.asarray(weights, dtype=np.float64)])
@@ -113,7 +114,7 @@ class Population:
         n = int(np.asarray(x).shape[0])
         arrivals = Population.initial(genes, x, y, heading, np.zeros(n), weights)
         ids = self.allocate_ids(n)
-        columns = {name: getattr(arrivals, name) for name in _SCALARS}
+        columns = {name: getattr(arrivals, name) for name in POPULATION_FIELDS}
         columns |= {"id": ids, "lineage": ids, "birth_tick": np.full(n, tick, dtype=np.int64)}
         self.append(columns, arrivals.genes, arrivals.weights)
 
@@ -144,6 +145,7 @@ class Population:
         pop.lineage = pop.id.copy()  # founders are their own lineage root
         pop.generation = np.zeros(n, dtype=np.int64)
         pop.parent = np.full(n, -1, dtype=np.int64)
+        pop.species = np.full(n, -1, dtype=np.int64)  # assigned by the species tracker
         pop.birth_tick = np.zeros(n, dtype=np.int64)
         pop.x = np.asarray(x, dtype=np.float64)
         pop.y = np.asarray(y, dtype=np.float64)
