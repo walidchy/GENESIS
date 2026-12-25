@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 from scipy.spatial import cKDTree
 
 from app.simulation.geometry import Geometry, wrap_angle
-from app.simulation.spatial import SpatialHashGrid, first_per_query
+from app.simulation.spatial import NeighbourIndex, SpatialHashGrid, first_per_query
 
 
 def brute_force_pairs(geom: Geometry, qx, qy, px, py, radius) -> set[tuple[int, int]]:
@@ -121,3 +121,45 @@ class TestGeometry:
         angles = wrap_angle(np.linspace(-20, 20, 101))
         assert angles.min() >= -np.pi
         assert angles.max() < np.pi
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    n_points=st.integers(0, 200),
+    clumped=st.booleans(),
+    wrap=st.booleans(),
+    seed=st.integers(0, 10_000),
+)
+def test_growing_disc_finds_the_brute_force_nearest(
+    n_points: int, clumped: bool, wrap: bool, seed: int
+) -> None:
+    rng = np.random.default_rng(seed)
+    geom = Geometry(400.0, 300.0, wrap)
+    if clumped:  # everyone in one corner: the density estimate is badly wrong on purpose
+        px, py = rng.uniform(0, 15, n_points), rng.uniform(0, 15, n_points)
+    else:
+        px, py = rng.uniform(0, 400, n_points), rng.uniform(0, 300, n_points)
+    qx, qy = rng.uniform(0, 400, 25), rng.uniform(0, 300, 25)
+    radius = rng.uniform(1, 200, 25)
+    near = NeighbourIndex(geom, px, py).nearest(qx, qy, radius)
+    if n_points == 0:
+        assert not near.found.any()
+        return
+    dx, dy = geom.delta(qx[:, None], qy[:, None], px[None, :], py[None, :])
+    dist = np.hypot(dx, dy)
+    best = dist.min(axis=1)
+    np.testing.assert_array_equal(near.found, best <= radius)
+    np.testing.assert_allclose(near.dist[near.found], best[near.found])
+
+
+def test_nearest_skips_the_excluded_point() -> None:
+    geom = Geometry(400.0, 400.0, False)
+    x, y = np.array([10.0, 14.0, 200.0]), np.array([10.0, 10.0, 200.0])
+    near = NeighbourIndex(geom, x, y).nearest(x, y, 60.0, exclude=np.arange(3))
+    assert near.index.tolist() == [1, 0, -1]
+
+
+def test_first_per_query_breaks_ties_by_original_order_for_ungrouped_input() -> None:
+    query = np.array([2, 0, 2, 0, 2])
+    key = np.array([1.0, 5.0, 1.0, 3.0, 9.0])
+    assert first_per_query(query, key, 4).tolist() == [3, -1, 0, -1]

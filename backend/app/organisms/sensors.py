@@ -15,8 +15,7 @@ controller (rule-based or neural) sees comparable magnitudes:
 ===  ==========================  ===================================================
 
 Bearings are relative to the organism's heading, so "ahead" is the same sense for everyone.
-Nearest-neighbour queries use the spatial grid the engine already builds, so sensing adds no
-extra all-pairs work.
+Nearest-neighbour queries go through the spatial index, so sensing never compares all pairs.
 """
 
 from __future__ import annotations
@@ -25,8 +24,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from app.organisms.physiology import DAMAGE_GRACE
-from app.simulation.geometry import Geometry, wrap_angle
-from app.simulation.spatial import SpatialHashGrid, first_per_query
+from app.simulation.geometry import wrap_angle
+from app.simulation.spatial import NeighbourIndex
 
 FloatArray = NDArray[np.float64]
 
@@ -48,37 +47,30 @@ def _bearing(heading: FloatArray, dx: FloatArray, dy: FloatArray) -> tuple[Float
     return np.sin(relative), np.cos(relative)
 
 
-def _nearest(
-    grid: SpatialHashGrid,
+def _toward_nearest(
+    index: NeighbourIndex,
     x: FloatArray,
     y: FloatArray,
     radius: FloatArray,
     heading: FloatArray,
-    exclude: NDArray[np.int64] | None,
+    exclude: NDArray[np.int64] | None = None,
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
     """Return ``(sin, cos, proximity)`` to the nearest point per query, zeros where none."""
-    n = x.shape[0]
-    sin = np.zeros(n)
-    cos = np.zeros(n)
-    proximity = np.zeros(n)
-    pairs = grid.query(x, y, radius, exclude=exclude)
-    if len(pairs) == 0:
-        return sin, cos, proximity
-    pick = first_per_query(pairs.query, pairs.dist, n)
-    found = pick >= 0
-    idx = pick[found]
-    s, c = _bearing(heading[found], pairs.dx[idx], pairs.dy[idx])
-    sin[found] = s
-    cos[found] = c
-    proximity[found] = 1.0 - pairs.dist[idx] / np.maximum(radius[found], 1e-9)
-    return sin, cos, np.clip(proximity, 0.0, 1.0)
+    near = index.nearest(x, y, radius, exclude)
+    found = near.found
+    sin, cos = _bearing(heading, near.dx, near.dy)
+    proximity = 1.0 - np.where(found, near.dist, 0.0) / np.maximum(radius, 1e-9)
+    return (
+        np.where(found, sin, 0.0),
+        np.where(found, cos, 0.0),
+        np.where(found, np.clip(proximity, 0.0, 1.0), 0.0),
+    )
 
 
 def sense(
     pop,
-    food_grid: SpatialHashGrid,
-    organism_grid: SpatialHashGrid,
-    geometry: Geometry,
+    food: NeighbourIndex,
+    organisms: NeighbourIndex,
     temperature: FloatArray,
     capacity: FloatArray,
 ) -> FloatArray:
@@ -89,9 +81,9 @@ def sense(
         return out
     sensor_range = pop.phenotype["sensor_range"]
 
-    f_sin, f_cos, f_prox = _nearest(food_grid, pop.x, pop.y, sensor_range, pop.heading, None)
+    f_sin, f_cos, f_prox = _toward_nearest(food, pop.x, pop.y, sensor_range, pop.heading)
     self_idx = np.arange(n, dtype=np.int64)
-    n_sin, n_cos, _ = _nearest(organism_grid, pop.x, pop.y, sensor_range, pop.heading, self_idx)
+    n_sin, n_cos, _ = _toward_nearest(organisms, pop.x, pop.y, sensor_range, pop.heading, self_idx)
 
     out[:, 0] = f_sin
     out[:, 1] = f_cos

@@ -69,16 +69,26 @@ def first_per_query(query: IntArray, key: FloatArray, n_queries: int) -> IntArra
 
     Returns an array of length ``n_queries`` holding ``-1`` for queries without pairs.
     Ties are broken by the original pair order, which is deterministic.
+
+    ``SpatialHashGrid.query`` already returns pairs grouped by query, so the minimum of each
+    group is one ``minimum.reduceat`` pass — O(P). Ungrouped input is first grouped by a stable
+    sort — O(P log P).
     """
     result = np.full(n_queries, -1, dtype=np.int64)
     if query.size == 0:
         return result
-    order = np.lexsort((key, query))  # primary: query, secondary: key
-    q_sorted = query[order]
-    is_first = np.empty(q_sorted.shape, dtype=bool)
-    is_first[0] = True
-    is_first[1:] = q_sorted[1:] != q_sorted[:-1]
-    result[q_sorted[is_first]] = order[is_first]
+    order = None
+    if np.any(query[1:] < query[:-1]):
+        order = np.argsort(query, kind="stable")
+        query, key = query[order], key[order]
+    starts = np.flatnonzero(np.concatenate(([True], query[1:] != query[:-1])))
+    lengths = np.diff(np.append(starts, query.size))
+    smallest = np.repeat(np.minimum.reduceat(key, starts), lengths)
+    hits = np.flatnonzero(key == smallest)
+    hit_query = query[hits]
+    first = np.concatenate(([True], hit_query[1:] != hit_query[:-1]))
+    picked = hits[first]
+    result[hit_query[first]] = picked if order is None else order[picked]
     return result
 
 
@@ -177,3 +187,86 @@ class SpatialHashGrid:
         if exclude is not None:
             keep &= p_idx != np.asarray(exclude)[q_idx]
         return Pairs(q_idx[keep], p_idx[keep], dx[keep], dy[keep], np.sqrt(d2[keep]))
+
+
+@dataclass(frozen=True)
+class Nearest:
+    """The nearest point per query. ``index`` is ``-1`` (and ``dist`` ``inf``) where none is."""
+
+    index: IntArray
+    dx: FloatArray
+    dy: FloatArray
+    dist: FloatArray
+
+    @property
+    def found(self) -> NDArray[np.bool_]:
+        return self.index >= 0
+
+
+class NeighbourIndex:
+    """Exact nearest-neighbour search by growing the search disc.
+
+    Collecting *every* pair within a sensing radius only to keep the closest wastes most of the
+    work in a crowded world. Here the first round searches a small disc whose radius follows the
+    point density (``√(area / P)``, about three points per disc if they are spread evenly). A
+    query that finds a point is finished: anything outside the disc is farther away. Only the
+    unresolved queries move on to a disc :data:`GROWTH` times larger, until each reaches its own
+    radius. Every round uses a grid whose cells match its disc.
+
+    Complexity: O(P log P) per round to build, and O(Q) candidates in the crowded case instead
+    of O(Q · neighbours in range). Worst case (all points in one spot) is still O(Q · P).
+    """
+
+    GROWTH = 2.5
+    MIN_DISC = 6.0
+
+    def __init__(self, geometry: Geometry, x: FloatArray, y: FloatArray) -> None:
+        self.geometry = geometry
+        self.x = np.asarray(x, dtype=np.float64)
+        self.y = np.asarray(y, dtype=np.float64)
+        area = geometry.width * geometry.height
+        self._disc = max(self.MIN_DISC, float(np.sqrt(area / max(1, self.x.size))))
+        self._grids: dict[int, SpatialHashGrid] = {}
+
+    def _grid(self, level: int) -> SpatialHashGrid:
+        grid = self._grids.get(level)
+        if grid is None:
+            grid = SpatialHashGrid(self.geometry, self._disc * self.GROWTH**level)
+            grid.build(self.x, self.y)
+            self._grids[level] = grid
+        return grid
+
+    def nearest(
+        self,
+        qx: FloatArray,
+        qy: FloatArray,
+        radius: FloatArray | float,
+        exclude: IntArray | None = None,
+    ) -> Nearest:
+        """Closest point within each query's radius. ``exclude[i]`` is ignored by query ``i``."""
+        qx = np.asarray(qx, dtype=np.float64)
+        qy = np.asarray(qy, dtype=np.float64)
+        n = qx.shape[0]
+        index = np.full(n, -1, dtype=np.int64)
+        dx, dy, dist = np.zeros(n), np.zeros(n), np.full(n, np.inf)
+        if n == 0 or self.x.size == 0:
+            return Nearest(index, dx, dy, dist)
+        reach = np.broadcast_to(np.asarray(radius, dtype=np.float64), qx.shape)
+        todo = np.arange(n, dtype=np.int64)
+        level = 0
+        while todo.size:
+            disc = self._disc * self.GROWTH**level
+            pairs = self._grid(level).query(
+                qx[todo],
+                qy[todo],
+                np.minimum(reach[todo], disc),
+                None if exclude is None else exclude[todo],
+            )
+            pick = first_per_query(pairs.query, pairs.dist, todo.size)
+            hit = pick >= 0
+            rows, who = pick[hit], todo[hit]
+            index[who] = pairs.point[rows]
+            dx[who], dy[who], dist[who] = pairs.dx[rows], pairs.dy[rows], pairs.dist[rows]
+            todo = todo[~hit & (reach[todo] > disc)]
+            level += 1
+        return Nearest(index, dx, dy, dist)
