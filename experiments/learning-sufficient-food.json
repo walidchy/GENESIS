@@ -1,0 +1,23 @@
+{
+  "name": "Learning and instinct, sufficient food",
+  "question": "Where food is easier to find, does learning during life still change how large a population a world carries, compared with inheriting behaviour alone?",
+  "hypothesis": "Stated after a two-seed pilot on other seeds. With four times the standing food of the scarce world, the ways of deciding differ much less: only random movers stay clearly below the others, and a hybrid of instinct and learning carries at least as many organisms as instinct alone.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 160, "max_food": 160, "regen_rate": 1.2 },
+    "organisms": { "initial_population": 110, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "instinct", "overrides": { "organisms.controller": "instinct" } },
+    { "label": "hybrid", "overrides": { "organisms.controller": "hybrid" } },
+    { "label": "qlearning", "overrides": { "organisms.controller": "qlearning" } },
+    { "label": "neural", "overrides": { "organisms.controller": "neural" } },
+    { "label": "rule", "overrides": { "organisms.controller": "rule" } },
+    { "label": "random", "overrides": { "organisms.controller": "random" } }
+  ],
+  "control": "instinct",
+  "seeds": [1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110],
+  "ticks": 8000,
+  "primary_outcome": "mean_population"
+}
