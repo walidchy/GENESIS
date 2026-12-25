@@ -22,6 +22,7 @@ ENGINE_PACKAGES = (
     "evolution",
     "learning",
     "analytics",
+    "experiments",
 )
 FORBIDDEN_PREFIXES = (
     "fastapi",
