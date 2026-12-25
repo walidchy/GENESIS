@@ -349,3 +349,26 @@ def test_inspecting_each_kind_reports_only_what_that_kind_has() -> None:
     ruled = Engine(config("rule"))
     ruled.run(5)
     assert inspect_organism(ruled, int(ruled.population.id[0]))["learning"] is None
+
+
+# -- mutation of what is inherited --------------------------------------------------------
+def _hash_after(kind: str, ticks: int = 400, **organisms: dict) -> str:
+    engine = Engine(config(kind, **organisms))
+    engine.run(ticks)
+    assert engine.born_total > 0  # otherwise nothing was inherited and nothing could differ
+    return engine.state_hash()
+
+
+def test_inborn_tables_mutate_by_their_own_parameters() -> None:
+    usual = _hash_after("instinct")
+    # the mutation of network weights is not theirs to feel...
+    assert _hash_after("instinct", reproduction={"weight_mutation_sigma": 1.0}) == usual
+    # ...and their own is
+    assert _hash_after("instinct", learning={"innate_mutation_sigma": 0.01}) != usual
+    assert _hash_after("hybrid", learning={"innate_mutation_rate": 0.0}) != _hash_after("hybrid")
+
+
+def test_network_weights_keep_their_own_mutation() -> None:
+    usual = _hash_after("neural")
+    assert _hash_after("neural", learning={"innate_mutation_sigma": 1.0}) == usual
+    assert _hash_after("neural", reproduction={"weight_mutation_sigma": 0.5}) != usual
