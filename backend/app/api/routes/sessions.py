@@ -284,7 +284,9 @@ async def stream(websocket: WebSocket, session_id: str) -> None:
         finally:
             for task in (sender, reader):
                 task.cancel()
-            await asyncio.gather(sender, reader, return_exceptions=True)
+            # Shielded: if this handler is cancelled while it waits, it must see its own
+            # cancellation, not the bare one of the two tasks it has just cancelled.
+            await asyncio.shield(asyncio.gather(sender, reader, return_exceptions=True))
     finally:
         session.unsubscribe(queue)
 
