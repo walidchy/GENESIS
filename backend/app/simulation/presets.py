@@ -176,6 +176,39 @@ _DEFS: tuple[Preset, ...] = (
         ),
     ),
     Preset(
+        "lifetime-learning",
+        "Lifetime learning",
+        "Born knowing nothing, can organisms learn to feed themselves before they starve?",
+        _config(
+            name="Lifetime learning",
+            world={"width": 700, "height": 700, "obstacle_count": 4},
+            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            organisms={"initial_population": 110, "max_population": 900, "controller": "qlearning"},
+        ),
+    ),
+    Preset(
+        "inherited-instinct",
+        "Inherited instinct",
+        "Can selection alone write working reflexes into a genome, with no learning at all?",
+        _config(
+            name="Inherited instinct",
+            world={"width": 700, "height": 700, "obstacle_count": 4},
+            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            organisms={"initial_population": 110, "max_population": 900, "controller": "instinct"},
+        ),
+    ),
+    Preset(
+        "instinct-and-learning",
+        "Instinct and learning",
+        "Do organisms that inherit instincts and also learn do better than with either alone?",
+        _config(
+            name="Instinct and learning",
+            world={"width": 700, "height": 700, "obstacle_count": 4},
+            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            organisms={"initial_population": 110, "max_population": 900, "controller": "hybrid"},
+        ),
+    ),
+    Preset(
         "random-walk",
         "Random walk",
         "How does a population of purely random movers fare against foragers? (a baseline)",
