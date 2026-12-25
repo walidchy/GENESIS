@@ -1,7 +1,7 @@
 """What an organism perceives: a fixed vector of normalized senses.
 
-Each tick every organism reads the same eight senses, all scaled into ``[-1, 1]`` so a
-controller (rule-based or neural) sees comparable magnitudes:
+Each tick every organism reads the same senses, all scaled into ``[-1, 1]`` so a controller
+(rule-based or neural) sees comparable magnitudes:
 
 ===  ==========================  ===================================================
  0   food_sin                    left/right bearing to the nearest food in range
@@ -12,6 +12,12 @@ controller (rule-based or neural) sees comparable magnitudes:
  5   energy                      current energy as a fraction of capacity (centred)
  6   health                      current health (centred)
  7   thermal                     signed comfort: <0 too cold, >0 too hot
+ 8   prey_sin                    bearing to the nearest grazer (read by hunters only)
+ 9   prey_cos
+10   prey_proximity
+11   threat_sin                  bearing to the nearest hunter (read by grazers only)
+12   threat_cos
+13   threat_proximity
 ===  ==========================  ===================================================
 
 Bearings are relative to the organism's heading, so "ahead" is the same sense for everyone.
@@ -38,6 +44,12 @@ SENSOR_NAMES: tuple[str, ...] = (
     "energy",
     "health",
     "thermal",
+    "prey_sin",
+    "prey_cos",
+    "prey_proximity",
+    "threat_sin",
+    "threat_cos",
+    "threat_proximity",
 )
 SENSOR_COUNT = len(SENSOR_NAMES)
 
@@ -73,8 +85,12 @@ def sense(
     organisms: NeighbourIndex,
     temperature: FloatArray,
     capacity: FloatArray,
+    hunters: NDArray[np.bool_] | None = None,
 ) -> FloatArray:
-    """Build the ``(N, SENSOR_COUNT)`` sensor matrix for the whole population."""
+    """Build the ``(N, SENSOR_COUNT)`` sensor matrix for the whole population.
+
+    ``hunters`` marks the organisms that hunt; without any, the prey and threat senses stay 0.
+    """
     n = len(pop)
     out = np.zeros((n, SENSOR_COUNT), dtype=np.float64)
     if n == 0:
@@ -95,4 +111,11 @@ def sense(
     optimum = pop.phenotype["thermal_optimum"]
     tolerance = pop.phenotype["thermal_tolerance"]
     out[:, 7] = np.clip((temperature - optimum) / (tolerance + DAMAGE_GRACE), -1.0, 1.0)
+    if hunters is not None and hunters.any() and not hunters.all():
+        for column, seekers, targets in ((8, hunters, ~hunters), (11, ~hunters, hunters)):
+            index = NeighbourIndex(organisms.geometry, pop.x[targets], pop.y[targets])
+            senses = _toward_nearest(
+                index, pop.x[seekers], pop.y[seekers], sensor_range[seekers], pop.heading[seekers]
+            )
+            out[seekers, column : column + 3] = np.column_stack(senses)
     return out

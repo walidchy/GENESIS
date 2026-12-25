@@ -19,7 +19,7 @@ from app.simulation.rng import RandomStreams
 
 
 def test_registry_matches_founder_traits() -> None:
-    assert GENE_COUNT == 10
+    assert GENE_COUNT == 11
     assert set(GENE_NAMES) == set(FounderTraits.model_fields)
     assert gene_index("max_speed") == GENE_NAMES.index("max_speed")
 
@@ -48,7 +48,11 @@ def test_founders_cluster_near_the_template_and_stay_bounded() -> None:
     assert genes.min() >= 0.0
     assert genes.max() <= 1.0
     template = normalize(FounderTraits())
-    assert np.allclose(genes.mean(axis=0), template, atol=0.02)
+    expected = template.copy()
+    # Carnivory's template sits on its lower bound, so half the noise is clipped away and the
+    # mean of the clipped Gaussian is σ/√(2π) rather than 0.
+    expected[gene_index("carnivory")] = 0.05 / np.sqrt(2 * np.pi)
+    assert np.allclose(genes.mean(axis=0), expected, atol=0.005)
 
 
 def test_founding_is_deterministic() -> None:

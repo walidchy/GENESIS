@@ -51,7 +51,13 @@ class RandomController(Controller):
 
 
 class RuleController(Controller):
-    """A hand-written forager: steer toward the nearest food, slow on arrival, else wander."""
+    """A hand-written forager: flee hunters, chase prey when hungry, else graze or wander.
+
+    Fleeing overrides everything. A hunter chases while its energy is below
+    :data:`SATIETY`; a sated one ignores prey, so hunting pressure follows hunger.
+    """
+
+    SATIETY = 0.8  # energy fraction above which a hunter stops chasing
 
     kind = "rule"
 
@@ -67,6 +73,21 @@ class RuleController(Controller):
         # Push forward when exploring; ease off as the pellet gets close.
         action[:, THROTTLE] = np.where(has_food, np.clip(1.0 - 0.6 * proximity, 0.3, 1.0), 0.85)
         action[:, EAT] = (proximity > 0.55).astype(np.float64)
+
+        prey = sensors[:, 10]
+        chase = (prey > 0.0) & (sensors[:, 5] < 2.0 * self.SATIETY - 1.0)
+        action[chase, TURN] = np.clip(3.0 * sensors[chase, 8], -1.0, 1.0)
+        # A target directly behind has sin ≈ 0: commit to a full turn instead of running away.
+        behind = chase & (sensors[:, 9] < 0.0)
+        action[behind, TURN] = np.where(sensors[behind, 8] >= 0.0, 1.0, -1.0)
+        action[chase, THROTTLE] = 1.0
+        action[chase, EAT] = (prey[chase] > 0.8).astype(np.float64)
+
+        flee = sensors[:, 13] > 0.0
+        # Turn away from the threat: hard when it is ahead, gently once it is behind.
+        side = np.where(sensors[flee, 11] >= 0.0, -1.0, 1.0)
+        action[flee, TURN] = side * np.where(sensors[flee, 12] > -0.7, 1.0, 0.1)
+        action[flee, THROTTLE] = 1.0
         return action
 
 

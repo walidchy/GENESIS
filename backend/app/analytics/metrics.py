@@ -18,7 +18,7 @@ from app.organisms.population import Population
 
 FloatArray = NDArray[np.float64]
 
-KEY_TRAITS = ("size", "max_speed", "sensor_range", "metabolic_efficiency")
+KEY_TRAITS = ("size", "max_speed", "sensor_range", "metabolic_efficiency", "carnivory")
 
 
 def mean_pairwise_distance(genes: FloatArray, gen: np.random.Generator, sample_size: int) -> float:
