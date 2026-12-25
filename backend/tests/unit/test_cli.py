@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from app.cli import main
 
@@ -83,3 +84,34 @@ def test_config_override_file(tmp_path) -> None:
     )
     history = json.loads(out.read_text())
     assert history[0]["population"] == 7
+
+
+def test_experiment_command_writes_the_result_and_one_row_per_run(tmp_path, capsys) -> None:
+    design = {
+        "name": "Tiny food test",
+        "question": "Does the command run a design end to end?",
+        "preset": "first-life",
+        "conditions": [
+            {"label": "low", "overrides": {"resources.regen_rate": 1.0}},
+            {"label": "high", "overrides": {"resources.regen_rate": 4.0}},
+        ],
+        "seeds": [1, 2],
+        "ticks": 40,
+        "primary_outcome": "final_population",
+    }
+    spec = tmp_path / "design.json"
+    spec.write_text(json.dumps(design), encoding="utf-8")
+    out = tmp_path / "out"
+
+    assert main(["experiment", str(spec), "--out", str(out), "--workers", "1"]) == 0
+
+    printed = capsys.readouterr().out
+    assert "2 conditions × 2 seeds × 40 ticks" in printed
+    assert "H0:" in printed
+    result = json.loads((out / "tiny-food-test.json").read_text(encoding="utf-8"))
+    assert [run["condition"] for run in result["runs"]] == ["low", "low", "high", "high"]
+    assert result["analysis"]["primary"]["outcome"]
+    commit = result["provenance"]["git_commit"]
+    assert commit is None or re.fullmatch(r"[0-9a-f]{40}", commit)
+    rows = (out / "tiny-food-test.csv").read_text(encoding="utf-8").strip().splitlines()
+    assert len(rows) == 1 + 4
