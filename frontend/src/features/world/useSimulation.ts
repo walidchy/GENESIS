@@ -1,33 +1,53 @@
 /**
- * Owns a live session: creates one on the backend, streams its frames over a WebSocket, and
- * exposes controls. Frames arrive up to 30×/s, so the latest frame is kept in a ref (read by
- * the canvas on its own animation loop) while only the lighter metrics are pushed into React
- * state, throttled — the whole page never re-renders per frame.
+ * Owns the live sessions of the lab: one world and the timelines branched from it.
+ *
+ * Exactly one session streams at a time. Frames arrive up to 30×/s, so they go straight to
+ * listeners (the 3D scene) and into a ref; only the lighter metrics reach React state,
+ * throttled, so the page never re-renders per frame. Leaving a session pauses it on the server.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, streamUrl } from '../../services/api';
+import { api, ApiError, streamUrl } from '../../services/api';
 import type {
   ControlRequest,
+  EventSpec,
   Frame,
-  Metrics,
   Preset,
   SessionSummary,
   StreamMessage,
+  TimelineData,
   WorldSummary,
 } from '../../types/api';
 
-const METRICS_INTERVAL = 200; // ms between metrics-panel updates
+const STATE_INTERVAL = 200; // ms between React updates while frames stream
+const TIMELINE_INTERVAL = 1200;
+const RECONNECT_DELAY = 1500;
+
+/** The part of a frame the panels show. */
+export type LiveState = Pick<
+  Frame,
+  'tick' | 'metrics' | 'climate' | 'events' | 'status' | 'rate' | 'new_events'
+>;
 
 export interface Simulation {
   presets: Preset[];
+  /** The original world first, then every branch in the order it was made. */
+  universes: SessionSummary[];
   summary: SessionSummary | null;
   world: WorldSummary | null;
-  metrics: Metrics | null;
+  live: LiveState | null;
+  timeline: TimelineData | null;
+  /** The timeline a branch departed from, for comparison. */
+  original: TimelineData | null;
   error: string | null;
   frameRef: React.RefObject<Frame | null>;
+  onFrame: (listener: (frame: Frame) => void) => () => void;
   preset: string;
   choosePreset: (slug: string) => void;
+  switchTo: (id: string) => void;
+  branch: (tick: number, event?: EventSpec) => Promise<void>;
+  trigger: (event: EventSpec) => void;
+  restore: (file: File) => Promise<void>;
   play: () => void;
   pause: () => void;
   step: () => void;
@@ -35,122 +55,243 @@ export interface Simulation {
   setSpeed: (speed: number) => void;
 }
 
-export function useSimulation(initialPreset = 'first-life'): Simulation {
+function explain(cause: unknown, fallback: string): string {
+  return cause instanceof ApiError && cause.status > 0 ? cause.message : fallback;
+}
+
+const OFFLINE = 'The GENESIS backend is not reachable. Start it and reload.';
+
+export function useSimulation(initialPreset = 'living-planet'): Simulation {
   const [presets, setPresets] = useState<Preset[]>([]);
-  const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [universes, setUniverses] = useState<SessionSummary[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [world, setWorld] = useState<WorldSummary | null>(null);
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [live, setLive] = useState<LiveState | null>(null);
+  const [timeline, setTimeline] = useState<TimelineData | null>(null);
+  const [original, setOriginal] = useState<TimelineData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preset, setPreset] = useState(initialPreset);
 
   const frameRef = useRef<Frame | null>(null);
+  const listeners = useRef(new Set<(frame: Frame) => void>());
   const socketRef = useRef<WebSocket | null>(null);
-  const idRef = useRef<string | null>(null);
-  const lastMetrics = useRef(0);
-  // Monotonic token: every session-open path (mount + preset change) claims the next value and
-  // commits its results only while it is still the latest. Without this, a slow default-session
-  // open could resolve after a preset switch and clobber idRef, leaving Play pointed at the wrong
-  // session (the watched world then sits paused at tick 0).
+  const ownedRef = useRef<string[]>([]); // every session this page created
+  const lastState = useRef(0);
+  // Monotonic token: every action that opens a world claims the next value and commits its
+  // result only while it is still the latest, so a slow open can never replace a newer one.
   const requestRef = useRef(0);
 
-  function connect(id: string) {
-    socketRef.current?.close();
-    const socket = new WebSocket(streamUrl(id));
-    socketRef.current = socket;
-    socket.onmessage = (event: MessageEvent<string>) => {
-      const message = JSON.parse(event.data) as StreamMessage;
-      if (message.type === 'world') {
-        setWorld(message.data);
-      } else {
-        frameRef.current = message.data;
-        const now = performance.now();
-        if (now - lastMetrics.current > METRICS_INTERVAL) {
-          lastMetrics.current = now;
-          setMetrics(message.data.metrics);
-        }
-      }
+  const onFrame = useCallback((listener: (frame: Frame) => void) => {
+    listeners.current.add(listener);
+    return () => {
+      listeners.current.delete(listener);
     };
-  }
+  }, []);
 
-  // Shared by the mount effect and preset changes. `token` is captured by the caller; if a newer
-  // open has started by the time an await resolves, this one discards its throwaway session and
-  // bails without touching idRef or the socket.
-  async function startSession(slug: string, token: number, hydrate: boolean) {
-    try {
-      const created = await api.createSession({ preset: slug });
-      if (token !== requestRef.current) {
-        await api.deleteSession(created.id).catch(() => undefined);
-        return;
-      }
-      const backdrop = await api.world(created.id);
-      if (token !== requestRef.current) {
-        await api.deleteSession(created.id).catch(() => undefined);
-        return;
-      }
-      const replaced = idRef.current;
-      idRef.current = created.id;
-      frameRef.current = null;
-      setSummary(created);
-      setWorld(backdrop);
-      if (hydrate) setMetrics(null);
-      setError(null);
-      connect(created.id);
-      if (replaced) await api.deleteSession(replaced).catch(() => undefined);
-    } catch {
-      if (token === requestRef.current) {
-        setError('The GENESIS backend is not reachable. Start it and reload.');
-      }
+  const receive = useCallback((frame: Frame) => {
+    const before = frameRef.current;
+    frameRef.current = frame;
+    listeners.current.forEach((listener) => listener(frame));
+    const now = performance.now();
+    const urgent =
+      !before ||
+      before.status !== frame.status ||
+      frame.tick < before.tick ||
+      frame.new_events.length > 0 ||
+      frame.status !== 'running';
+    if (urgent || now - lastState.current > STATE_INTERVAL) {
+      lastState.current = now;
+      const { tick, metrics, climate, events, status, rate, new_events } = frame;
+      setLive({ tick, metrics, climate, events, status, rate, new_events });
     }
-  }
+  }, []);
+
+  // One socket for the active session; it reconnects if the connection drops.
+  useEffect(() => {
+    if (!activeId) return;
+    let closed = false;
+    let retry = 0;
+    const connect = () => {
+      const socket = new WebSocket(streamUrl(activeId));
+      socketRef.current = socket;
+      socket.onmessage = (event: MessageEvent<string>) => {
+        if (closed) return;
+        const message = JSON.parse(event.data) as StreamMessage;
+        if (message.type === 'world') {
+          setWorld(message.data);
+          setError(null);
+        } else {
+          if (message.world) setWorld(message.world);
+          receive(message.data);
+        }
+      };
+      socket.onclose = (event: CloseEvent) => {
+        if (closed) return;
+        if (event.code === 4404) {
+          setError('This world is no longer on the server. Choose a preset to start a new one.');
+          return;
+        }
+        setError('Connection to the engine lost. Reconnecting…');
+        retry = window.setTimeout(connect, RECONNECT_DELAY);
+      };
+    };
+    connect();
+    return () => {
+      closed = true;
+      window.clearTimeout(retry);
+      socketRef.current?.close();
+    };
+  }, [activeId, receive]);
+
+  const refreshTimeline = useCallback(async (id: string, signal?: AbortSignal) => {
+    const data = await api.timeline(id, signal);
+    if (!signal?.aborted) setTimeline(data);
+  }, []);
+
+  // Poll the recorded history while the page is visible.
+  useEffect(() => {
+    if (!activeId) return;
+    const abort = new AbortController();
+    const poll = () => {
+      if (!document.hidden) refreshTimeline(activeId, abort.signal).catch(() => undefined);
+    };
+    poll();
+    const timer = window.setInterval(poll, TIMELINE_INTERVAL);
+    return () => {
+      abort.abort();
+      window.clearInterval(timer);
+    };
+  }, [activeId, refreshTimeline]);
+
+  const summary = universes.find((u) => u.id === activeId) ?? null;
+  const parentId = summary?.parent ?? null;
+  useEffect(() => {
+    if (!parentId) return;
+    const abort = new AbortController();
+    api
+      .timeline(parentId, abort.signal)
+      .then(setOriginal)
+      .catch(() => undefined);
+    return () => {
+      abort.abort();
+      setOriginal(null);
+    };
+  }, [parentId]);
+
+  const activate = useCallback((next: SessionSummary) => {
+    frameRef.current = null;
+    setLive(null);
+    setTimeline(null);
+    setActiveId(next.id);
+  }, []);
+
+  /** Replace everything with a new world and release the old sessions. */
+  const open = useCallback(
+    async (create: () => Promise<SessionSummary>) => {
+      const token = (requestRef.current += 1);
+      const created = await create();
+      if (token !== requestRef.current) {
+        await api.deleteSession(created.id).catch(() => undefined);
+        return;
+      }
+      const replaced = ownedRef.current;
+      ownedRef.current = [created.id];
+      setUniverses([created]);
+      setError(null);
+      activate(created);
+      await Promise.all(replaced.map((id) => api.deleteSession(id).catch(() => undefined)));
+    },
+    [activate],
+  );
 
   useEffect(() => {
     api
       .presets()
       .then(setPresets)
-      .catch(() => setError('Could not load presets.'));
+      .catch(() => setError(OFFLINE));
   }, []);
 
   useEffect(() => {
-    const token = (requestRef.current += 1);
-    void startSession(initialPreset, token, false);
+    open(() => api.createSession({ preset: initialPreset })).catch((cause: unknown) =>
+      setError(explain(cause, OFFLINE)),
+    );
     return () => {
       requestRef.current += 1; // invalidate any open still in flight
-      socketRef.current?.close();
-      const id = idRef.current;
-      idRef.current = null;
-      if (id) void api.deleteSession(id).catch(() => undefined);
+      const owned = ownedRef.current;
+      ownedRef.current = [];
+      for (const id of owned) void api.deleteSession(id).catch(() => undefined);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPreset]);
+  }, [initialPreset, open]);
 
-  function control(body: ControlRequest) {
-    const id = idRef.current;
-    if (!id) return;
-    api
-      .control(id, body)
-      .then(setSummary)
-      .catch(() => setError('Control failed; the backend may be offline.'));
-  }
+  const merge = useCallback((next: SessionSummary) => {
+    setUniverses((all) => all.map((u) => (u.id === next.id ? next : u)));
+  }, []);
 
-  function choosePreset(slug: string) {
-    setPreset(slug);
-    const token = (requestRef.current += 1);
-    void startSession(slug, token, true);
-  }
+  const control = useCallback(
+    (body: ControlRequest) => {
+      if (!activeId) return;
+      api
+        .control(activeId, body)
+        .then(merge)
+        .catch((cause: unknown) =>
+          setError(explain(cause, 'Control failed; the backend may be offline.')),
+        );
+    },
+    [activeId, merge],
+  );
 
   return {
     presets,
+    universes,
     summary,
     world,
-    metrics,
+    live,
+    timeline,
+    original: parentId ? original : null,
     error,
     frameRef,
+    onFrame,
     preset,
-    choosePreset,
+    choosePreset: (slug) => {
+      setPreset(slug);
+      open(() => api.createSession({ preset: slug })).catch((cause: unknown) =>
+        setError(explain(cause, OFFLINE)),
+      );
+    },
+    switchTo: (id) => {
+      const next = universes.find((u) => u.id === id);
+      if (next && id !== activeId) activate(next);
+    },
+    branch: async (tick, event) => {
+      if (!activeId) return;
+      try {
+        const created = await api.branch(activeId, { tick, event });
+        ownedRef.current.push(created.id);
+        setUniverses((all) => [...all, created]);
+        activate(created);
+      } catch (cause) {
+        setError(explain(cause, 'The timeline could not be branched.'));
+      }
+    },
+    trigger: (event) => {
+      if (!activeId) return;
+      api
+        .trigger(activeId, event)
+        .then(merge)
+        .catch((cause: unknown) => setError(explain(cause, 'The event could not be started.')));
+    },
+    restore: async (file) => {
+      try {
+        await open(() => api.restore(file));
+        setPreset('');
+      } catch (cause) {
+        setError(explain(cause, 'The file could not be opened.'));
+      }
+    },
     play: () => control({ action: 'play' }),
     pause: () => control({ action: 'pause' }),
     step: () => control({ action: 'step' }),
     reset: () => control({ action: 'reset' }),
-    setSpeed: (speed: number) => control({ action: 'speed', speed }),
+    setSpeed: (speed) => control({ action: 'speed', speed }),
   };
 }
