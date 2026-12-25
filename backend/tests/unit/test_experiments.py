@@ -267,6 +267,15 @@ def test_survival_when_every_run_dies_still_compares_when():
     assert report["interpretation"].startswith("Every run went extinct.")
     assert report["time_test"]["p_value"] < 0.05
     assert "Time to extinction differed" in report["interpretation"]
+    assert "p = 0.000" not in report["interpretation"]
+
+
+def test_a_tiny_p_value_is_never_written_as_zero():
+    fast = list(range(50, 62))
+    slow = list(range(700, 712))
+    report = compare_survival(_finished({"fast": fast, "slow": slow}))
+    assert report["time_test"]["p_value"] < 0.001
+    assert "p < 0.001" in report["interpretation"]
 
 
 def test_survival_without_extinctions_has_flat_curves_and_no_test(result):

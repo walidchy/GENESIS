@@ -24,7 +24,7 @@ from math import sqrt
 import numpy as np
 
 from app.analytics import stats
-from app.analytics.compare import compare_groups
+from app.analytics.compare import compare_groups, p_text
 from app.analytics.distributions import t_ppf
 from app.analytics.metrics import KEY_TRAITS
 from app.analytics.survival import kaplan_meier, log_rank
@@ -345,7 +345,7 @@ def compare_survival(result: dict, alpha: float = 0.05) -> dict:
             f"The share of runs that went extinct "
             f"{'differed' if test.p_value < alpha else 'did not clearly differ'} between "
             f"conditions (χ²({test.df[0]:.0f}) = {test.statistic:.3g}, "
-            f"p = {test.p_value:.3f}, Cramér's V = {test.effect_size:.2f})."
+            f"{p_text(test.p_value)}, Cramér's V = {test.effect_size:.2f})."
             + (" Expected counts are small, so that p-value is approximate." if test.notes else "")
         )
     try:
@@ -358,7 +358,7 @@ def compare_survival(result: dict, alpha: float = 0.05) -> dict:
             f"Time to extinction "
             f"{'differed' if timing.p_value < alpha else 'did not clearly differ'} "
             f"(log-rank χ²({timing.df[0]:.0f}) = {timing.statistic:.3g}, "
-            f"p = {timing.p_value:.3f}); runs alive at the end count as lasting at least "
+            f"{p_text(timing.p_value)}); runs alive at the end count as lasting at least "
             "that long."
         )
     report["interpretation"] = " ".join(sentences)
