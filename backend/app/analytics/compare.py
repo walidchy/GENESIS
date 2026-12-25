@@ -39,7 +39,8 @@ def _number(value: float) -> str:
     return f"{value:.3g}"
 
 
-def _p(value: float) -> str:
+def p_text(value: float) -> str:
+    """A p-value as it is written in a sentence; never "p = 0.000"."""
     return "p < 0.001" if value < 0.001 else f"p = {value:.3f}"
 
 
@@ -135,7 +136,7 @@ def compare_groups(
                 "status": ("violated" if unequal else "plausible")
                 if equal_needed
                 else "not required",
-                "detail": f"Brown–Forsythe {_p(spread.p_value)}. "
+                "detail": f"Brown–Forsythe {p_text(spread.p_value)}. "
                 + (
                     "ANOVA assumes equal variances."
                     if equal_needed
@@ -152,7 +153,7 @@ def compare_groups(
     reject = primary.p_value < alpha
     if check is not None and (check.p_value < alpha) != reject:
         cautions.append(
-            f"The rank-based check disagrees ({check.test}, {_p(check.p_value)}). "
+            f"The rank-based check disagrees ({check.test}, {p_text(check.p_value)}). "
             "Treat the conclusion as fragile and run more seeds."
         )
     if smallest < SMALL_SAMPLE:
@@ -167,7 +168,7 @@ def compare_groups(
         detail = (
             f"difference {_number(abs(primary.estimate or 0.0))} "
             f"(95% CI {_number(primary.ci_low or 0.0)} to {_number(primary.ci_high or 0.0)}), "
-            f"{primary.test}, {_p(primary.p_value)}, {primary.effect} = "
+            f"{primary.test}, {p_text(primary.p_value)}, {primary.effect} = "
             f"{_number(primary.effect_size or 0.0)} ({magnitude(primary.effect_size)})"
         )
         if reject:
@@ -187,7 +188,7 @@ def compare_groups(
         differing = [f"{p['a']} vs {p['b']}" for p in pairwise if p["significant"]]
         detail = (
             f"{primary.test} F({primary.df[0]:.0f}, {primary.df[1]:.0f}) = "
-            f"{_number(primary.statistic)}, {_p(primary.p_value)}, "
+            f"{_number(primary.statistic)}, {p_text(primary.p_value)}, "
             f"η² = {_number(primary.effect_size or 0.0)}"
         )
         if reject:
