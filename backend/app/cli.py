@@ -12,8 +12,8 @@ the git commit for an experiment's provenance), so it is a faithful way to repro
 inspect a run outside the server.
 
 An experiment file is an :class:`~app.experiments.spec.ExperimentSpec` as JSON. Every
-(condition, seed) cell runs in its own process; the result and one CSV row per run are written
-to ``--out`` and the declared primary outcome is compared across conditions.
+(condition, seed) cell runs in its own process; the result, one CSV row per run and a printable
+report are written to ``--out`` and the declared primary outcome is compared across conditions.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from pathlib import Path
 
 from app.core.buildinfo import git_commit
 from app.experiments.dynamics import compare_dynamics
+from app.experiments.report import render_report
 from app.experiments.runner import (
     compare_outcome,
     compare_survival,
@@ -142,7 +143,8 @@ def _experiment(args: argparse.Namespace) -> int:
     stem = re.sub(r"[^a-z0-9]+", "-", spec.name.lower()).strip("-") or "experiment"
     (out / f"{stem}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     (out / f"{stem}.csv").write_text(to_csv(result), encoding="utf-8")
-    say(f"\n  wrote {out / (stem + '.json')} and {stem}.csv")
+    (out / f"{stem}.html").write_text(render_report(result, args.alpha, paired), encoding="utf-8")
+    say(f"\n  wrote {out / (stem + '.json')}, {stem}.csv and the report {stem}.html")
     return 0
 
 
