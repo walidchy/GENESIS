@@ -8,6 +8,7 @@ import { HUNTER_COLOR, GRAZER_COLOR } from '../chartColors';
 import { speciesColor } from '../scene/colors';
 import { senseLabel } from '../labels';
 import { NeuralNet } from './NeuralNet';
+import { ValueTable } from './ValueTable';
 
 const CAUSE: Record<string, string> = {
   starvation: 'starved',
@@ -130,12 +131,13 @@ export function OrganismPanel({
   if (!report) {
     return (
       <p className="p-6 text-sm leading-relaxed text-mist-300">
-        Click any organism in the world to see its body, genes, senses and family, and the network
-        that steers it if this world runs on neural minds.
+        Click any organism in the world to see its body, genes, senses and family, and what steers
+        it: its network in a world of neural minds, its table of action values in a world of
+        learners or instincts.
       </p>
     );
   }
-  const { body, genes, senses, network } = report;
+  const { body, genes, senses, network, learning } = report;
   return (
     <div>
       <div className="px-4 py-3">
@@ -206,6 +208,14 @@ export function OrganismPanel({
           hint="Its latest tick. Orange carries a negative signal, teal a positive one."
         >
           <NeuralNet network={network} />
+        </Section>
+      )}
+      {learning && (
+        <Section
+          title="Mind"
+          hint="A table of action values: what it expects of each action in each situation it can tell apart."
+        >
+          <ValueTable learning={learning} />
         </Section>
       )}
       {senses && !network && (
