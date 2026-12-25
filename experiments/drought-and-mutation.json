@@ -1,0 +1,19 @@
+{
+  "name": "Drought and mutation",
+  "question": "Does the mutation rate change how a population comes through a long drought?",
+  "hypothesis": "Without mutation a population can only lose variation, so it should do no better than one that mutates; a very high rate should cost offspring that inherit poorly matched traits.",
+  "preset": "great-drought",
+  "base": {
+    "world": { "width": 700, "height": 700 },
+    "resources": { "initial_food": 250, "max_food": 600, "regen_rate": 2.5 },
+    "organisms": { "initial_population": 80, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "mutation 0", "overrides": { "organisms.reproduction.gene_mutation_rate": 0.0 } },
+    { "label": "mutation 0.12", "overrides": { "organisms.reproduction.gene_mutation_rate": 0.12 } },
+    { "label": "mutation 0.5", "overrides": { "organisms.reproduction.gene_mutation_rate": 0.5 } }
+  ],
+  "seeds": [401, 402, 403, 404, 405, 406, 407, 408],
+  "ticks": 3000,
+  "primary_outcome": "mean_population"
+}
