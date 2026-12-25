@@ -151,3 +151,18 @@ def test_a_lethal_environment_kills_by_damage() -> None:
     engine.run(5)
     assert len(engine.population) == 0
     assert engine.deaths_by_cause["damage"] == 30
+
+
+def test_founders_never_start_on_ground_that_cannot_be_survived():
+    """Lava wounds faster than a body heals, so placing a founder there only wastes it."""
+    from app.environment.terrain import HAZARD
+    from app.simulation.presets import get_preset
+
+    engine = Engine(get_preset("living-planet").config)
+    cfg = engine.config.organisms.metabolism
+    pop = engine.population
+    hazard = engine.terrain.sample(pop.x, pop.y)[3]
+    lava = HAZARD[engine.terrain.biome] * cfg.hazard_scale > cfg.health_regen
+    assert lava.any(), "the world has no lava to avoid"
+    assert (hazard * cfg.hazard_scale <= cfg.health_regen).all()
+    assert not engine.terrain.blocks(pop.x, pop.y, 3.0).any()

@@ -134,18 +134,28 @@ class Engine:
             gen, n, self.architecture, self.config.organisms.neural.weight_init_scale
         )
 
+    def _lethal(self, x: FloatArray, y: FloatArray) -> np.ndarray:
+        """True where the ground wounds faster than any body can heal, e.g. fresh lava."""
+        cfg = self.config.organisms.metabolism
+        hazard = self.terrain.sample(x, y)[3]
+        return hazard * cfg.hazard_scale > cfg.health_regen
+
     def _place(self, n: int) -> tuple[FloatArray, FloatArray]:
-        """Random positions clear of obstacles (a few resample rounds, then accept)."""
+        """Random positions clear of obstacles and of ground nothing could survive on.
+
+        Rejection sampling, O(n) per round: a few rounds, then accept what is left. Founders
+        may still start somewhere too cold or too hot for *their* genes; that is selection.
+        """
         gen = self.streams["founders"]
         x = gen.uniform(0, self.geometry.width, n)
         y = gen.uniform(0, self.geometry.height, n)
-        for _ in range(6):
-            blocked = self.terrain.blocks(x, y, 3.0)
-            if not blocked.any():
+        for _ in range(8):
+            bad = self.terrain.blocks(x, y, 3.0) | self._lethal(x, y)
+            if not bad.any():
                 break
-            k = int(blocked.sum())
-            x[blocked] = gen.uniform(0, self.geometry.width, k)
-            y[blocked] = gen.uniform(0, self.geometry.height, k)
+            k = int(bad.sum())
+            x[bad] = gen.uniform(0, self.geometry.width, k)
+            y[bad] = gen.uniform(0, self.geometry.height, k)
         return x, y
 
     # -- events -------------------------------------------------------------
@@ -209,7 +219,7 @@ class Engine:
         genes = found_genes(gen, n, org.founders, max(0.15, 2 * org.founder_spread))
         x = np.clip(spec.x + gen.normal(0, spec.radius / 3, n), 1, self.geometry.width - 1)
         y = np.clip(spec.y + gen.normal(0, spec.radius / 3, n), 1, self.geometry.height - 1)
-        clear = ~self.terrain.blocks(x, y, 3.0)
+        clear = ~(self.terrain.blocks(x, y, 3.0) | self._lethal(x, y))
         genes, x, y = genes[clear], x[clear], y[clear]
         n = int(clear.sum())
         heading = gen.uniform(-np.pi, np.pi, n)
