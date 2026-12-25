@@ -9,10 +9,10 @@ from app.simulation.engine import Engine
 from app.simulation.presets import PRESETS, get_preset, list_presets
 
 
-def test_there_are_ten_distinct_presets() -> None:
+def test_presets_have_distinct_slugs() -> None:
     presets = list_presets()
-    assert len(presets) == 10
-    assert len({p.slug for p in presets}) == 10
+    assert len(presets) == 14
+    assert len({p.slug for p in presets}) == 14
 
 
 def test_first_life_is_available_and_named() -> None:
