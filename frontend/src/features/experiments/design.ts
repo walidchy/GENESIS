@@ -34,6 +34,7 @@ export interface Draft {
   preset: string;
   factor: string; // dotted path of the parameter that differs between conditions
   levels: string[]; // one raw input per condition
+  control: number | null; // index of the control condition, if the design has one
   replicates: number;
   firstSeed: number;
   ticks: number;
@@ -47,6 +48,7 @@ export const EMPTY_DRAFT: Draft = {
   preset: 'first-life',
   factor: 'resources.regen_rate',
   levels: ['', ''],
+  control: null,
   replicates: 8,
   firstSeed: 1,
   ticks: 2000,
@@ -140,6 +142,10 @@ export function checkDraft(draft: Draft, parameter: Parameter | undefined): Draf
         label: `${name} ${String(value)}`,
         overrides: { [parameter.path]: value },
       })),
+      control:
+        draft.control !== null && draft.control < values.length
+          ? `${name} ${String(values[draft.control])}`
+          : null,
       seeds: Array.from({ length: draft.replicates }, (_, i) => draft.firstSeed + i),
       ticks: draft.ticks,
       primary_outcome: draft.primaryOutcome,
@@ -180,4 +186,13 @@ export function formatValue(value: number): string {
 
 export function formatP(p: number): string {
   return p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`;
+}
+
+/** Estimated share of runs alive just after `tick`: 1 before the first extinction. */
+export function survivalAt(curve: { time: number[]; survival: number[] }, tick: number): number {
+  let share = 1;
+  for (let i = 0; i < curve.time.length && curve.time[i]! <= tick; i += 1) {
+    share = curve.survival[i]!;
+  }
+  return share;
 }
