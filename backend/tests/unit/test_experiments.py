@@ -355,6 +355,15 @@ def test_dynamics_report_recognises_a_lotka_volterra_run_and_a_takeover():
 def test_grazers_are_an_outcome(result):
     for run in result["runs"]:
         assert run["outcomes"]["mean_grazers"] == run["outcomes"]["mean_population"]
+
+
+def test_standing_food_is_an_outcome(result):
+    """The pellets a population leaves uneaten, averaged over the second half of the run."""
+    for run in result["runs"]:
+        food = run["series"]["food"]
+        late = food[len(food) // 2 :]
+        assert run["outcomes"]["mean_food"] == pytest.approx(sum(late) / len(late))
+        assert 0 <= run["outcomes"]["mean_food"] <= max(food)
         assert run["outcomes"]["mean_hunters"] == 0
 
 
