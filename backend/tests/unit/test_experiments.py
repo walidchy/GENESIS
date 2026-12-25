@@ -11,6 +11,8 @@ import time
 import pytest
 from pydantic import ValidationError
 
+from app.analytics.dynamics import lotka_volterra
+from app.experiments.dynamics import compare_dynamics, run_dynamics
 from app.experiments.outcomes import OUTCOMES
 from app.experiments.runner import (
     Cancelled,
@@ -204,6 +206,126 @@ def test_survival_is_compared_as_counts(result):
     assert report["labels"] == ["scarce", "rich"]
     assert [sum(row) for row in report["table"]] == [3, 3]
     assert report["interpretation"]
+
+
+def _finished(extinctions: dict[str, list[int | None]], ticks: int = 1000) -> dict:
+    """A result with only what the survival report reads: when each run ended."""
+    return {
+        "spec": {"ticks": ticks},
+        "conditions": [
+            {"label": label, "runs": len(ends), "extinctions": sum(e is not None for e in ends)}
+            for label, ends in extinctions.items()
+        ],
+        "runs": [
+            {"condition": label, "extinct_at": end, "ticks_run": end or ticks}
+            for label, ends in extinctions.items()
+            for end in ends
+        ],
+    }
+
+
+def test_survival_over_time_uses_the_runs_that_lasted_as_censored():
+    report = compare_survival(
+        _finished({"harsh": [100, 200, 200, 400, None, None], "mild": [600, None, None, None]})
+    )
+    harsh, mild = report["curves"]["harsh"], report["curves"]["mild"]
+    assert harsh["time"] == [100, 200, 400]
+    assert harsh["survival"] == pytest.approx([5 / 6, 3 / 6, 2 / 6])
+    assert harsh["median"] == 200
+    assert harsh["observed"] == 4
+    # 100 ticks at 1, 100 at 5/6, 200 at 1/2 and 600 at 1/3
+    assert harsh["restricted_mean"] == pytest.approx(100 + 100 * 5 / 6 + 200 / 2 + 600 / 3)
+    assert mild["median"] is None
+    assert mild["restricted_mean"] == pytest.approx(600 + 400 * 0.75)
+    assert report["horizon"] == 1000
+    assert report["test"]["test"].startswith("Chi-square")
+    assert report["time_test"]["test"] == "Log-rank test"
+    assert report["time_test"]["n"] == [6, 4] or report["time_test"]["n"] == (6, 4)
+    assert "log-rank" in report["interpretation"]
+    assert "at least that long" in report["interpretation"]
+
+
+def test_survival_when_every_run_dies_still_compares_when():
+    report = compare_survival(_finished({"fast": [50, 60, 70, 80], "slow": [400, 500, 600, 700]}))
+    assert report["test"] is None  # nothing to compare in the counts: all extinct
+    assert report["interpretation"].startswith("Every run went extinct.")
+    assert report["time_test"]["p_value"] < 0.05
+    assert "Time to extinction differed" in report["interpretation"]
+
+
+def test_survival_without_extinctions_has_flat_curves_and_no_test(result):
+    report = compare_survival(result)
+    assert report["interpretation"] == "Every run survived."
+    assert report["test"] is None
+    assert report["time_test"] is None
+    assert report["curves"]["rich"]["survival"] == []
+    assert report["curves"]["rich"]["restricted_mean"] == 120
+
+
+def _hunting_run(condition: str, seed: int, population: list[float], hunters: list[float]):
+    return {
+        "condition": condition,
+        "seed": seed,
+        "series": {
+            "tick": [30 * i for i in range(len(population))],
+            "population": population,
+            "hunters": hunters,
+        },
+    }
+
+
+def test_runs_without_hunters_have_no_dynamics_report(result):
+    assert compare_dynamics(result) is None
+    assert run_dynamics(result["runs"][0]) is None
+
+
+def test_dynamics_report_recognises_a_lotka_volterra_run_and_a_takeover():
+    _, prey, predators = lotka_volterra(
+        200.0, 25.0, alpha=0.008, beta=0.0002, delta=0.00004, gamma=0.005, dt=30.0, steps=160
+    )
+    cycling = _hunting_run("model", 1, (prey + predators).tolist(), predators.tolist())
+    # grazers fall to nothing while the hunters stay: what the model's predators cannot do
+    grazers = [max(0.0, 300.0 - 4.0 * i) for i in range(161)]
+    takeover = _hunting_run("takeover", 1, [g + 150.0 for g in grazers], [150.0] * 161)
+    report = compare_dynamics(
+        {
+            "conditions": [{"label": "model"}, {"label": "takeover"}],
+            "runs": [cycling, takeover],
+        }
+    )
+    model, taken = report["conditions"]
+    assert model == {
+        "label": "model",
+        "runs": 1,
+        "coexisted": 1,
+        "grazers_lost": 0,
+        "hunters_lost": 0,
+        "fitted": 1,
+        "consistent": 1,
+        "median_r2_grazers": pytest.approx(1.0, abs=0.05),
+        "median_r2_hunters": pytest.approx(1.0, abs=0.05),
+        "cycles": 1,
+    }
+    fit = report["runs"][0]["fit"]
+    assert fit["alpha"] == pytest.approx(0.008, rel=0.1)
+    assert fit["gamma"] == pytest.approx(0.005, rel=0.1)
+    assert report["runs"][0]["lag"] > 0  # hunters peak after grazers
+    assert report["runs"][0]["grazer_period"] == pytest.approx(fit["period"], rel=0.15)
+
+    assert taken["coexisted"] == 0
+    assert taken["grazers_lost"] == 1
+    assert taken["consistent"] == 0
+    assert report["runs"][1]["grazers_lost_at"] == 30 * 75
+    assert report["runs"][1]["hunters_lost_at"] is None
+    assert "both alive at the end in 1 of 2 runs" in report["interpretation"]
+    assert "takeover: grazers died out in 1 of 1" in report["interpretation"]
+    assert len(report["cautions"]) == 2
+
+
+def test_grazers_are_an_outcome(result):
+    for run in result["runs"]:
+        assert run["outcomes"]["mean_grazers"] == run["outcomes"]["mean_population"]
+        assert run["outcomes"]["mean_hunters"] == 0
 
 
 def test_a_population_cap_that_binds_is_reported_as_a_design_flaw():

@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 from app.core.buildinfo import git_commit
+from app.experiments.dynamics import compare_dynamics
 from app.experiments.runner import (
     compare_outcome,
     compare_survival,
@@ -122,13 +123,19 @@ def _experiment(args: argparse.Namespace) -> int:
             say(f"  caution: {caution}")
     else:
         report = compare_outcome(result, outcome, args.alpha, paired)
-        result["analysis"] = {"primary": report, "survival": compare_survival(result)}
+        result["analysis"] = {
+            "primary": report,
+            "survival": compare_survival(result, args.alpha),
+            "dynamics": compare_dynamics(result),
+        }
         say(f"\n  H0: {report['hypotheses']['null']}")
         say(f"  H1: {report['hypotheses']['alternative']}")
         say(f"  {report['interpretation']}")
         for caution in report["cautions"]:
             say(f"  caution: {caution}")
         say(f"  survival: {result['analysis']['survival']['interpretation']}")
+        if result["analysis"]["dynamics"] is not None:
+            say(f"  hunters and grazers: {result['analysis']['dynamics']['interpretation']}")
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
