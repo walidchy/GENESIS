@@ -3,7 +3,7 @@
 A tick advances the whole world in a fixed order of explicit phases, each a vectorized pass
 over the population:
 
-1. **index**      — build spatial grids over food and organisms
+1. **index**      — index food and organisms for nearest-neighbour queries
 2. **sense**      — every organism reads its normalized senses
 3. **decide**     — the controller turns senses into (turn, throttle, eat)
 4. **move**       — turn, accelerate toward the throttle, step, bounce off walls and rocks
@@ -46,7 +46,7 @@ from app.organisms.sensors import sense
 from app.simulation.config import SimulationConfig
 from app.simulation.geometry import Geometry, wrap_angle
 from app.simulation.rng import RandomStreams
-from app.simulation.spatial import SpatialHashGrid, first_per_query
+from app.simulation.spatial import NeighbourIndex, first_per_query
 
 FloatArray = NDArray[np.float64]
 
@@ -73,10 +73,8 @@ class Engine:
         self.dead_total = 0
         self.blocked_total = 0
         self.deaths_by_cause = dict.fromkeys(DEATH_CAUSES, 0)
-        org = config.organisms
         self.population = self._found_population()
         self.history: list[dict] = []
-        self._reach_dist = max(org.founders.sensor_range, config.world.terrain_cell_size, 60.0)
         self._record_metrics()
 
     # -- founding -----------------------------------------------------------
@@ -118,17 +116,17 @@ class Engine:
     def step(self) -> None:
         pop = self.population
         if len(pop) > 0:
-            food_grid = self._grid(self.food.x, self.food.y)
-            org_grid = self._grid(pop.x, pop.y)
+            food = NeighbourIndex(self.geometry, self.food.x, self.food.y)
+            others = NeighbourIndex(self.geometry, pop.x, pop.y)
             _, temperature, _, hazard = self.terrain.sample(pop.x, pop.y)
             capacity = pop.capacity(self.config.organisms.metabolism.energy_capacity)
 
-            senses = sense(pop, food_grid, org_grid, self.geometry, temperature, capacity)
+            senses = sense(pop, food, others, temperature, capacity)
             action = self.controller.decide(pop, senses, self.streams["controllers"])
 
             self._move(pop, action)
             self._metabolize(pop, action, temperature, hazard, capacity)
-            self._feed(pop, action, capacity)
+            self._feed(pop, action, capacity, food)
             born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
             self.born_total += born
             self.blocked_total += blocked
@@ -147,11 +145,6 @@ class Engine:
             self.step()
 
     # -- phases -------------------------------------------------------------
-    def _grid(self, x: FloatArray, y: FloatArray) -> SpatialHashGrid:
-        grid = SpatialHashGrid(self.geometry, self._reach_dist)
-        grid.build(x, y)
-        return grid
-
     def _move(self, pop: Population, action: FloatArray) -> None:
         org = self.config.organisms
         size = pop.phenotype["size"]
@@ -191,24 +184,22 @@ class Engine:
         pop.health = np.clip(healed, 0.0, 1.0)
         pop.energy = pop.energy - spent
 
-    def _feed(self, pop: Population, action: FloatArray, capacity: FloatArray) -> None:
+    def _feed(
+        self, pop: Population, action: FloatArray, capacity: FloatArray, food: NeighbourIndex
+    ) -> None:
         wants = (action[:, EAT] > 0.5) & (pop.handling <= 0.0)
         if not wants.any() or self.food.count == 0:
             return
-        reach = pop.radius + self.config.resources.food_radius
-        grid = self._grid(self.food.x, self.food.y)
-        org_idx = np.flatnonzero(wants)
-        pairs = grid.query(pop.x[org_idx], pop.y[org_idx], reach[org_idx])
-        if len(pairs) == 0:
-            return
         # Each hungry organism targets its nearest pellet; each pellet feeds its nearest organism.
-        pick = first_per_query(pairs.query, pairs.dist, org_idx.size)
-        have = pick >= 0
-        rows = pick[have]
-        eater = org_idx[np.flatnonzero(have)]
-        pellet = pairs.point[rows]
+        hungry = np.flatnonzero(wants)
+        reach = pop.radius[hungry] + self.config.resources.food_radius
+        near = food.nearest(pop.x[hungry], pop.y[hungry], reach)
+        touching = near.found
+        if not touching.any():
+            return
+        eater, pellet = hungry[touching], near.index[touching]
         jitter = self.streams["conflicts"].random(pellet.size) * 1e-6
-        winner = first_per_query(pellet, pairs.dist[rows] + jitter, self.food.count)
+        winner = first_per_query(pellet, near.dist[touching] + jitter, self.food.count)
         taken = winner[winner >= 0]
         fed = eater[taken]
         pellets = pellet[taken]

@@ -10,7 +10,7 @@ from app.organisms.sensors import SENSOR_COUNT, sense
 from app.simulation.config import FounderTraits
 from app.simulation.geometry import Geometry
 from app.simulation.rng import RandomStreams
-from app.simulation.spatial import SpatialHashGrid
+from app.simulation.spatial import NeighbourIndex
 
 
 def _one_organism(heading: float = 0.0, sensor_range: float = 60.0) -> Population:
@@ -27,20 +27,11 @@ def _one_organism(heading: float = 0.0, sensor_range: float = 60.0) -> Populatio
     return pop
 
 
-def _grids(pop: Population, food_x, food_y, geometry) -> tuple[SpatialHashGrid, SpatialHashGrid]:
-    food_grid = SpatialHashGrid(geometry, 70.0)
-    food_grid.build(np.asarray(food_x, float), np.asarray(food_y, float))
-    org_grid = SpatialHashGrid(geometry, 70.0)
-    org_grid.build(pop.x, pop.y)
-    return food_grid, org_grid
-
-
 def _sense(pop: Population, food_x, food_y) -> np.ndarray:
     geometry = Geometry(1000, 1000, wrap=False)
-    food_grid, org_grid = _grids(pop, food_x, food_y, geometry)
-    temperature = np.array([18.0])
-    capacity = pop.capacity(100.0)
-    return sense(pop, food_grid, org_grid, geometry, temperature, capacity)
+    food = NeighbourIndex(geometry, np.asarray(food_x, float), np.asarray(food_y, float))
+    organisms = NeighbourIndex(geometry, pop.x, pop.y)
+    return sense(pop, food, organisms, np.array([18.0]), pop.capacity(100.0))
 
 
 def test_food_straight_ahead_reads_cos_one() -> None:
