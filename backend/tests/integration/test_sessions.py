@@ -201,9 +201,13 @@ def test_a_meteor_sends_the_new_terrain_to_viewers(client: TestClient) -> None:
         ws.receive_json()
         client.post(f"/api/v1/sessions/{sid}/events", json={"kind": "meteor"})
         ws.send_json({"action": "step"})
-        assert ws.receive_json()["world"]["version"] == 1
+        hit = ws.receive_json()
+        assert hit["world"]["version"] == 1
+        assert [e["kind"] for e in hit["data"]["new_events"]] == ["meteor"]
         ws.send_json({"action": "step"})
-        assert "world" not in ws.receive_json()
+        after = ws.receive_json()
+        assert "world" not in after
+        assert after["data"]["new_events"] == []
 
 
 def test_websocket_refuses_foreign_pages(client: TestClient) -> None:
