@@ -4,8 +4,8 @@ Two shapes:
 
 * :func:`world_summary` — the *static* backdrop (dimensions, boundary, the biome grid with its
   colour palette, obstacles). Sent once when a viewer connects.
-* :func:`frame` — one *dynamic* tick: organism positions, headings, energy, size, generation and
-  id, the food positions, and the latest metrics. Floats are rounded to keep payloads small.
+* :func:`frame` — one *dynamic* tick: organism state, food positions, light and season, active
+  events and the latest metrics. Floats are rounded to keep payloads small.
 
 The frontend renders exactly these authoritative numbers; it never invents organism behaviour.
 """
@@ -46,6 +46,8 @@ def world_summary(engine: Engine) -> dict:
                 terrain.obstacle_x, terrain.obstacle_y, terrain.obstacle_r, strict=True
             )
         ],
+        "relief": np.round(terrain.relief, 3).tolist(),
+        "version": engine.world_version,
         "food_colour": FOOD_COLOUR,
     }
 
@@ -65,7 +67,23 @@ def frame(engine: Engine) -> dict:
             "size": _round(pop.size, 2),
             "energy": _round(energy_fraction, 2),
             "generation": pop.generation.astype(int).tolist(),
+            "speed": _round(pop.speed, 2),
+            "health": _round(pop.health, 2),
+            "species": pop.species.astype(int).tolist(),
+            "diet": _round(pop.phenotype["carnivory"], 2),
+            "swift": _round(pop.phenotype["max_speed"], 2),
         },
         "food": {"x": _round(engine.food.x), "y": _round(engine.food.y)},
+        "climate": {
+            "light": round(engine.climate.light, 3),
+            "temperature": round(engine.climate.temperature, 1),
+            "growth": round(engine.climate.growth, 2),
+            "season": engine.climate.season,
+        },
+        "events": [
+            {"kind": event.kind, "strength": event.strength, "ends": event.ends}
+            for event in engine.active_events
+        ],
+        "world_version": engine.world_version,
         "metrics": engine.latest,
     }

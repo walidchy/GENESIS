@@ -1,0 +1,112 @@
+"""One organism in full: body, genes, senses, decision, brain and family.
+
+Everything reported here was computed by the engine. Senses and the action are the ones of the
+organism's most recent tick, and a neural organism's activations come from running its own
+weights on exactly those senses. Nothing is reconstructed for display.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from app.evolution.lineage import ALIVE
+from app.evolution.predation import hunter_mask
+from app.evolution.species import species_name
+from app.genetics.genome import GENES
+from app.neural.network import activations, unpack
+from app.organisms.controllers import EAT, THROTTLE, TURN
+from app.organisms.sensors import SENSOR_NAMES
+
+if TYPE_CHECKING:
+    from app.simulation.engine import Engine
+
+ACTION_NAMES = ("turn", "throttle", "eat")
+
+
+def _rounded(values: np.ndarray, decimals: int = 3) -> list:
+    return np.round(np.asarray(values, dtype=np.float64), decimals).tolist()
+
+
+def inspect_organism(engine: Engine, organism_id: int) -> dict:
+    """Describe an organism, living or dead. Raises ``KeyError`` for an unknown id."""
+    from app.simulation.engine import DEATH_CAUSES
+
+    record = engine.lineage.describe(organism_id)
+    children = engine.lineage.children_of(organism_id)
+    alive_children = int((engine.lineage.column("death")[children] == ALIVE).sum())
+    result = {
+        "id": organism_id,
+        "alive": record["death"] == ALIVE,
+        "born": record["birth"],
+        "died": None if record["death"] == ALIVE else record["death"],
+        "cause": None if record["cause"] == ALIVE else DEATH_CAUSES[record["cause"]],
+        "generation": record["generation"],
+        "parent": record["parent"] if record["parent"] >= 0 else None,
+        "founder": record["founder"],
+        "children": record["children"],
+        "children_alive": alive_children,
+        "ancestors": engine.lineage.ancestors(organism_id, limit=24),
+        "species": record["species"],
+        "species_name": species_name(record["species"]),
+        "body": None,
+        "genes": None,
+        "senses": None,
+        "action": None,
+        "network": None,
+    }
+    rows = np.flatnonzero(engine.population.id == organism_id)
+    if rows.size:
+        _describe_living(engine, int(rows[0]), result)
+    return result
+
+
+def _describe_living(engine: Engine, row: int, result: dict) -> None:
+    pop, config = engine.population, engine.config
+    capacity = float(pop.capacity(config.organisms.metabolism.energy_capacity)[row])
+    species = int(pop.species[row])
+    result["species"], result["species_name"] = species, species_name(species)
+    result["body"] = {
+        "x": round(float(pop.x[row]), 1),
+        "y": round(float(pop.y[row]), 1),
+        "speed": round(float(pop.speed[row]), 2),
+        "energy": round(float(pop.energy[row]), 2),
+        "capacity": round(capacity, 2),
+        "health": round(float(pop.health[row]), 3),
+        "age": int(pop.age[row]),
+        "lifespan": round(float(pop.phenotype["lifespan"][row])),
+        "digesting": round(float(pop.handling[row]), 1),
+        "hunter": bool(hunter_mask(pop, config.predation)[row]),
+    }
+    mean = pop.genes.mean(axis=0)
+    result["genes"] = [
+        {
+            "name": gene.name,
+            "gene": round(float(pop.genes[row, i]), 3),
+            "value": round(float(pop.phenotype[gene.name][row]), 3),
+            "population": round(float(mean[i]), 3),
+            "lo": gene.lo,
+            "hi": gene.hi,
+        }
+        for i, gene in enumerate(GENES)
+    ]
+    seen = np.flatnonzero(engine.last_ids == result["id"])
+    if not seen.size:
+        return  # born this very tick: it has not sensed or decided anything yet
+    senses, action = engine.last_senses[seen[0]], engine.last_action[seen[0]]
+    result["senses"] = dict(zip(SENSOR_NAMES, _rounded(senses), strict=True))
+    result["action"] = {
+        "turn": round(float(action[TURN]), 3),
+        "throttle": round(float(action[THROTTLE]), 3),
+        "eat": bool(action[EAT] > 0.5),
+    }
+    if engine.architecture is not None:
+        weights = pop.weights[row : row + 1]
+        layers = activations(weights, senses[None, :], engine.architecture)
+        result["network"] = {
+            "inputs": list(SENSOR_NAMES),
+            "outputs": list(ACTION_NAMES),
+            "activations": [_rounded(layer[0]) for layer in layers],
+            "weights": [_rounded(w[0]) for w, _ in unpack(weights, engine.architecture)],
+        }
