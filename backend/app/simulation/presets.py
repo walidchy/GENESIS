@@ -24,7 +24,41 @@ def _config(seed: int = 42, **overrides) -> SimulationConfig:
     return SimulationConfig.model_validate({"seed": seed, **overrides})
 
 
+# Hunting tuned for lean, slowly digested meat. In a scan of three settings (one seed each,
+# 4,000 ticks) this one kept grazers and hunters together; see docs/research/predator-prey.md.
+_LEAN_HUNTING = {
+    "enabled": True,
+    "initial_hunters": 12,
+    "meat_efficiency": 0.5,
+    "handling_time": 100,
+}
+
 _DEFS: tuple[Preset, ...] = (
+    Preset(
+        "living-planet",
+        "Living planet",
+        "With days, seasons and hunters, which ways of life persist?",
+        _config(
+            name="Living planet",
+            world={"width": 1100, "height": 1100, "obstacle_count": 14, "temperature_spread": 30},
+            resources={"initial_food": 700, "max_food": 1300, "regen_rate": 5.5},
+            organisms={"initial_population": 200, "max_population": 1200, "controller": "rule"},
+            predation=_LEAN_HUNTING,
+            climate={"day_length": 900, "season_length": 5400},
+        ),
+    ),
+    Preset(
+        "predator-prey",
+        "Predator and prey",
+        "Do hunters and grazers settle, cycle, or drive each other extinct?",
+        _config(
+            name="Predator and prey",
+            world={"width": 800, "height": 800, "obstacle_count": 6},
+            resources={"initial_food": 400, "max_food": 800, "regen_rate": 4.0},
+            organisms={"initial_population": 130, "max_population": 1200, "controller": "rule"},
+            predation=_LEAN_HUNTING,
+        ),
+    ),
     Preset(
         "first-life",
         "First life",
@@ -114,6 +148,31 @@ _DEFS: tuple[Preset, ...] = (
             name="Long-lived",
             resources={"initial_food": 500, "max_food": 1400, "regen_rate": 6.0},
             organisms={"founders": {"lifespan": 6000}, "initial_population": 100},
+        ),
+    ),
+    Preset(
+        "great-drought",
+        "The great drought",
+        "Which traits survive when food stops growing for a long time?",
+        _config(
+            name="The great drought",
+            resources={"initial_food": 500, "max_food": 1200, "regen_rate": 5.0},
+            organisms={"initial_population": 140, "max_population": 1200, "controller": "rule"},
+            events=[{"kind": "drought", "tick": 1200, "duration": 900, "strength": 0.9}],
+        ),
+    ),
+    Preset(
+        "mass-extinction",
+        "Mass extinction",
+        "After a catastrophe, does the world refill with the same kinds of organism?",
+        _config(
+            name="Mass extinction",
+            resources={"initial_food": 500, "max_food": 1200, "regen_rate": 5.0},
+            organisms={"initial_population": 140, "max_population": 1200, "controller": "rule"},
+            events=[
+                {"kind": "meteor", "tick": 1500, "x": 420, "y": 480, "radius": 520, "strength": 1},
+                {"kind": "cold_snap", "tick": 1500, "duration": 600, "strength": 0.7},
+            ],
         ),
     ),
     Preset(
