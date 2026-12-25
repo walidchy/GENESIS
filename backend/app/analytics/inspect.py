@@ -143,8 +143,10 @@ def _describe_learning(engine: Engine, row: int, seen: int) -> dict:
         "epsilon": 0.0,
         "reward": None,
         "changed": None,
-        "table": _rounded(table, 4),
-        "inborn": None if inborn is None else _rounded(inborn, 4),
+        # Unrounded: which action is valued most must read the same here as in the engine,
+        # and two values that differ in the seventh decimal are not a tie.
+        "table": table.tolist(),
+        "inborn": None if inborn is None else inborn.tolist(),
     }
     if controller.learns:
         start = np.zeros_like(table) if inborn is None else inborn
