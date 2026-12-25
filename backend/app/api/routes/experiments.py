@@ -19,6 +19,7 @@ from app.api.jobs import ExperimentJobs
 from app.experiments.dynamics import compare_dynamics
 from app.experiments.outcomes import OUTCOMES
 from app.experiments.parameters import describe_parameters
+from app.experiments.report import render_report
 from app.experiments.runner import compare_outcome, compare_survival, to_csv
 from app.experiments.spec import ExperimentSpec
 from app.simulation.presets import get_preset
@@ -155,6 +156,33 @@ def export_experiment(
         json.dumps(result),
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{stem}.json"'},
+    )
+
+
+# The report is a document, not an application: it may style itself and nothing else.
+REPORT_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+
+
+@router.get("/experiments/{experiment_id}/report", summary="The experiment as a printable page")
+def report_experiment(
+    experiment_id: int,
+    request: Request,
+    alpha: float = Query(0.05, gt=0, lt=1),
+    paired: bool = Query(False, description="Compare two conditions seed by seed."),
+) -> Response:
+    result = _finished(request, experiment_id)
+    try:
+        page = render_report(result, alpha, paired)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return Response(
+        page,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Security-Policy": REPORT_POLICY,
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        },
     )
 
 

@@ -101,6 +101,15 @@ def test_compare_export_and_delete(lab: TestClient) -> None:
     bad = lab.get(f"/api/v1/experiments/{experiment_id}/compare", params={"outcome": "joy"})
     assert bad.status_code == 422
 
+    page = lab.get(f"/api/v1/experiments/{experiment_id}/report")
+    assert page.headers["content-type"] == "text/html; charset=utf-8"
+    assert page.headers["content-security-policy"].startswith("default-src 'none'")
+    assert page.headers["x-content-type-options"] == "nosniff"
+    assert "<h1>Food supply (API)</h1>" in page.text
+    assert "Welch" in page.text
+    assert lab.get(f"/api/v1/experiments/{experiment_id}/report?alpha=2").status_code == 422
+    assert lab.get("/api/v1/experiments/999999/report").status_code == 404
+
     exported = lab.get(f"/api/v1/experiments/{experiment_id}/export", params={"format": "csv"})
     assert exported.headers["content-disposition"] == 'attachment; filename="food-supply-api.csv"'
     assert len(list(csv.DictReader(io.StringIO(exported.text)))) == 6
