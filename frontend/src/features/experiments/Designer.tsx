@@ -300,6 +300,33 @@ export function Designer({
             </div>
           ))}
         </div>
+        {draft.levels.length > 2 && (
+          <div>
+            <label className={LABEL} htmlFor="x-control">
+              Control condition
+            </label>
+            <select
+              id="x-control"
+              className={`${FIELD} h-10`}
+              value={draft.control ?? ''}
+              onChange={(event) =>
+                set({ control: event.target.value === '' ? null : Number(event.target.value) })
+              }
+            >
+              <option value="">None: compare every pair of conditions</option>
+              {draft.levels.map((level, i) => (
+                <option key={i} value={i}>
+                  Condition {i + 1}
+                  {level.trim() ? ` (${level.trim()})` : ''}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1.5 text-xs text-mist-300">
+              With a control, every other condition is compared with it and with nothing else: fewer
+              comparisons, so each one is corrected less harshly.
+            </p>
+          </div>
+        )}
         <div>
           <label className={LABEL} htmlFor="x-outcome">
             Primary outcome, chosen now
