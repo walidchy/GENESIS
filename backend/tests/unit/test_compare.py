@@ -108,3 +108,30 @@ def test_alpha_is_validated_and_magnitudes_are_labelled():
         "large",
         "undefined",
     ]
+
+
+def test_a_control_limits_the_pairs_to_planned_comparisons() -> None:
+    groups = {
+        "control": [10.0, 11.0, 9.5, 10.5, 10.2],
+        "low dose": [10.4, 11.2, 9.9, 10.8, 10.1],
+        "high dose": [14.0, 15.5, 13.2, 14.8, 15.1],
+        "other": [10.1, 10.9, 9.7, 10.6, 10.3],
+    }
+    every = compare_groups(groups, "growth")
+    planned = compare_groups(groups, "growth", control="control")
+    assert len(every["pairwise"]) == 6
+    assert [(p["a"], p["b"]) for p in planned["pairwise"]] == [
+        ("low dose", "control"),
+        ("high dose", "control"),
+        ("other", "control"),
+    ]
+    assert planned["control"] == "control"
+    high = planned["pairwise"][1]
+    assert high["difference"] == pytest.approx(14.52 - 10.24)  # condition minus control
+    assert high["significant"]
+    # three comparisons are corrected less harshly than six
+    same_pair = next(p for p in every["pairwise"] if {p["a"], p["b"]} == {"control", "high dose"})
+    assert high["p_adjusted"] < same_pair["p_adjusted"]
+    assert high["p_adjusted"] == pytest.approx(3 * high["p_value"])
+    with pytest.raises(ValueError, match="not one of the conditions"):
+        compare_groups(groups, "growth", control="placebo")

@@ -48,12 +48,17 @@ def compare_groups(
     outcome: str = "the outcome",
     alpha: float = 0.05,
     paired: bool = False,
+    control: str | None = None,
 ) -> dict:
     """Compare conditions on one outcome. ``groups`` maps a label to one value per run.
 
     Returns a JSON-ready dict: per-condition summaries, hypotheses, assumptions, the primary
     test, a rank-based check, pairwise comparisons (three or more conditions), the decision at
     ``alpha`` and an interpretation with its cautions.
+
+    With a ``control`` condition, every other condition is compared with it and with nothing
+    else: ``k - 1`` planned comparisons instead of all ``k (k - 1) / 2``, so Holm's correction
+    costs less power. Differences are then reported as condition minus control.
     """
     if not 0.0 < alpha < 1.0:
         raise ValueError("alpha must lie strictly between 0 and 1")
@@ -65,6 +70,8 @@ def compare_groups(
         raise ValueError("every condition needs at least two independent runs")
     if paired and (len(labels) != 2 or len(values[0]) != len(values[1])):
         raise ValueError("a paired comparison needs two conditions with the same seeds")
+    if control is not None and control not in labels:
+        raise ValueError(f"the control {control!r} is not one of the conditions")
 
     summaries = {label: stats.describe(v) for label, v in zip(labels, values, strict=True)}
     smallest = min(s.n for s in summaries.values())
@@ -82,7 +89,11 @@ def compare_groups(
         check = stats.kruskal_wallis(values)
         null = f"The mean of {outcome} is the same in all {len(labels)} conditions."
         alternative = f"At least one condition has a different mean of {outcome}."
-        pairs = list(combinations(range(len(labels)), 2))
+        if control is None:
+            pairs = list(combinations(range(len(labels)), 2))
+        else:
+            base = labels.index(control)
+            pairs = [(i, base) for i in range(len(labels)) if i != base]
         tests = [stats.welch_t(values[i], values[j]) for i, j in pairs]
         adjusted = stats.holm([t.p_value for t in tests])
         for (i, j), test, p in zip(pairs, tests, adjusted, strict=True):
@@ -200,6 +211,7 @@ def compare_groups(
         "outcome": outcome,
         "alpha": alpha,
         "paired": paired,
+        "control": control,
         "groups": {label: summary.to_dict() for label, summary in summaries.items()},
         "hypotheses": {"null": null, "alternative": alternative},
         "assumptions": assumptions,

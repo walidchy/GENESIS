@@ -54,6 +54,11 @@ class ExperimentSpec(ConfigModel):
         default_factory=dict, description="Overrides applied to every condition."
     )
     conditions: list[Condition] = Field(min_length=1, max_length=8)
+    control: str | None = Field(
+        None,
+        max_length=60,
+        description="Label of the control condition. The others are then compared with it.",
+    )
     seeds: list[int] = Field(min_length=1, max_length=64)
     ticks: int = Field(ge=10, le=MAX_TICKS)
     series_points: int = Field(120, ge=2, le=400, description="Samples kept of each time series.")
@@ -83,6 +88,8 @@ class ExperimentSpec(ConfigModel):
         labels = [condition.label for condition in self.conditions]
         if len(set(labels)) != len(labels):
             raise ValueError("condition labels must be distinct")
+        if self.control is not None and self.control not in labels:
+            raise ValueError(f"the control {self.control!r} is not one of the conditions")
         total = len(labels) * len(self.seeds) * self.ticks
         if total > MAX_TOTAL_TICKS:
             raise ValueError(
