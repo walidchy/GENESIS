@@ -41,3 +41,25 @@ export function linePath(
   }
   return path;
 }
+
+/**
+ * Round tick values covering `[low, high]`: steps of 1, 2, 2.5 or 5 times a power of ten.
+ * The first tick is at or below `low` and the last at or above `high`.
+ */
+export function niceTicks(low: number, high: number, target = 5): number[] {
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return [0, 1];
+  if (low === high) {
+    const pad = low === 0 ? 1 : Math.abs(low) * 0.1;
+    low -= pad;
+    high += pad;
+  }
+  const rough = (high - low) / Math.max(1, target);
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = ([1, 2, 2.5, 5, 10].find((s) => s * power >= rough) ?? 10) * power;
+  const first = Math.floor(low / step + 1e-9) * step;
+  const ticks: number[] = [];
+  for (let value = first; value < high + step * (1 - 1e-9); value += step) {
+    ticks.push(Number(value.toPrecision(12)));
+  }
+  return ticks;
+}
