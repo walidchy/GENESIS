@@ -7,7 +7,9 @@ there is never a backlog.
 
 **Threads.** Ticks are CPU work, so they run in a worker thread and the event loop stays free
 to answer requests. Everything that touches an engine goes through :meth:`Session.run`, which
-holds the session's lock: an engine is only ever used by one thread at a time.
+holds the session's lock: an engine is only ever used by one thread at a time. The lock
+belongs to the work, not to whoever asked for it: a caller that is cancelled stops waiting,
+but the lock is only released when the thread has finished.
 
 **Honest speed.** The loop owes ``speed`` ticks per second and works at most
 :data:`STEP_BUDGET` seconds per frame. When the machine cannot keep up, the run is slower, the
@@ -72,9 +74,25 @@ class Session:
         self._task: asyncio.Task | None = None
 
     async def run(self, work: Callable[[], T]) -> T:
-        """Do engine work in a thread while holding the session's lock."""
-        async with self._lock:
-            return await asyncio.to_thread(work)
+        """Do engine work in a thread while holding the session's lock.
+
+        A thread cannot be interrupted. If the caller is cancelled while the work is running,
+        the lock stays held until the thread is done, so the next piece of work can never run
+        beside it on the same engine.
+        """
+        await self._lock.acquire()
+        try:
+            future = asyncio.get_running_loop().run_in_executor(None, work)
+        except BaseException:
+            self._lock.release()
+            raise
+        future.add_done_callback(self._work_done)
+        return await asyncio.shield(future)
+
+    def _work_done(self, future: asyncio.Future) -> None:
+        self._lock.release()
+        if not future.cancelled():
+            future.exception()  # read it, so an abandoned failure is not reported as unhandled
 
     # -- controls -----------------------------------------------------------
     def play(self) -> None:
