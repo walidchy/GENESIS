@@ -1,0 +1,113 @@
+/** React shell around the 3D scene, with the flat canvas map as fallback when WebGL is missing. */
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+
+import type { Frame, WorldSummary } from '../../types/api';
+import type { ColorMode } from './scene/colors';
+import type { SceneStats, WorldScene } from './scene/WorldScene';
+import { WorldCanvas } from './WorldCanvas';
+
+export interface WorldViewHandle {
+  resetView: () => void;
+  stats: () => SceneStats | null;
+}
+
+interface WorldViewProps {
+  world: WorldSummary | null;
+  frameRef: React.RefObject<Frame | null>;
+  /** Registers a listener for every frame; returns its unsubscribe function. */
+  onFrame: (listener: (frame: Frame) => void) => () => void;
+  sessionId: string | null;
+  mode: ColorMode;
+  selected: number | null;
+  species: number | null;
+  senseRadius: number;
+  following: boolean;
+  placing: number | null;
+  /** Pixels hidden behind panels on the right and at the bottom. */
+  insets: { right: number; bottom: number };
+  onSelect: (id: number | null) => void;
+  onPlace: (x: number, y: number) => void;
+  ref?: React.Ref<WorldViewHandle>;
+}
+
+function fixedLevel(): number | undefined {
+  const value = new URLSearchParams(window.location.search).get('quality');
+  return value !== null && /^[0-3]$/.test(value) ? Number(value) : undefined;
+}
+
+export function WorldView(props: WorldViewProps) {
+  const { world, frameRef, onFrame, sessionId, mode, selected, species } = props;
+  const { senseRadius, following, placing, insets, onSelect, onPlace, ref } = props;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState<WorldScene | null>(null);
+  const [flat, setFlat] = useState(false);
+  const callbacks = useRef({ onSelect, onPlace });
+  useEffect(() => {
+    callbacks.current = { onSelect, onPlace };
+  }, [onSelect, onPlace]);
+
+  // Three.js is large, so it is loaded only when a world is actually opened.
+  useEffect(() => {
+    let cancelled = false;
+    let created: WorldScene | null = null;
+    import('./scene/WorldScene')
+      .then(({ WorldScene, webglAvailable }) => {
+        if (cancelled || !containerRef.current) return;
+        if (!webglAvailable()) {
+          setFlat(true);
+          return;
+        }
+        created = new WorldScene(containerRef.current, {
+          onSelect: (id) => callbacks.current.onSelect(id),
+          onPlace: (x, y) => callbacks.current.onPlace(x, y),
+          level: fixedLevel(),
+          reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        });
+        setScene(created);
+      })
+      .catch(() => {
+        if (!cancelled) setFlat(true);
+      });
+    return () => {
+      cancelled = true;
+      created?.dispose();
+      setScene(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    scene?.clear();
+  }, [scene, sessionId]);
+  useEffect(() => {
+    if (!scene || !world) return;
+    scene.setWorld(world);
+    if (frameRef.current) scene.pushFrame(frameRef.current);
+  }, [scene, world, frameRef]);
+  useEffect(
+    () => (scene ? onFrame((frame) => scene.pushFrame(frame)) : undefined),
+    [scene, onFrame],
+  );
+  useEffect(() => scene?.setMode(mode), [scene, mode]);
+  useEffect(() => scene?.setHighlight({ selected, species }), [scene, selected, species]);
+  useEffect(() => scene?.setSenseRadius(senseRadius), [scene, senseRadius]);
+  useEffect(() => scene?.setFollowing(following), [scene, following]);
+  useEffect(() => scene?.setPlacing(placing), [scene, placing]);
+  const { right, bottom } = insets;
+  useEffect(() => scene?.setInsets(right, bottom), [scene, right, bottom]);
+
+  useImperativeHandle(
+    ref,
+    () => ({ resetView: () => scene?.resetView(), stats: () => scene?.stats ?? null }),
+    [scene],
+  );
+
+  if (flat) return <WorldCanvas world={world} frameRef={frameRef} />;
+  return (
+    <div
+      ref={containerRef}
+      role="img"
+      aria-label="Live three-dimensional view of the simulated world"
+      className="absolute inset-0 overflow-hidden bg-abyss-950"
+    />
+  );
+}
