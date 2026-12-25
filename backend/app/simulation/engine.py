@@ -40,8 +40,10 @@ from app.environment.events import (
 )
 from app.environment.resources import FoodField
 from app.environment.terrain import build_terrain
+from app.evolution.lineage import LineageRegistry
 from app.evolution.predation import hunt, hunter_mask, plant_yield
 from app.evolution.reproduction import reproduce
+from app.evolution.species import SpeciesTracker
 from app.genetics.genome import found as found_genes
 from app.neural.network import init_weights
 from app.organisms.controllers import EAT, THROTTLE, TURN, make_controller, neural_architecture
@@ -90,9 +92,13 @@ class Engine:
         self.active_events: list[ActiveEvent] = []
         self.event_log: list[dict] = []
         self.world_version = 0  # grows whenever the terrain itself changes
-        self._queue: list[tuple[EventSpec, str]] = []
+        self.queued_events: list[tuple[EventSpec, str]] = []
         self.climate: Climate = climate_at(0, config.climate)
         self.population = self._found_population()
+        self.species = SpeciesTracker(config.species)
+        self.species.update(self.population, 0)
+        self.lineage = LineageRegistry()
+        self.lineage.record_births(self.population)
         self.history: list[dict] = []
         self._record_metrics()
 
@@ -136,13 +142,13 @@ class Engine:
     # -- events -------------------------------------------------------------
     def trigger(self, spec: EventSpec) -> None:
         """Queue an event by hand. It takes effect at the start of the next tick."""
-        self._queue.append((spec, "manual"))
+        self.queued_events.append((spec, "manual"))
 
     def _begin_events(self) -> None:
         """Start everything due now and derive the climate of this tick."""
         due = [(spec, "scheduled") for spec in self.config.events if spec.tick == self.tick]
-        due += self._queue
-        self._queue = []
+        due += self.queued_events
+        self.queued_events = []
         for spec, source in due:
             self._start(spec, source)
         self.active_events = [event for event in self.active_events if event.ends > self.tick]
@@ -238,11 +244,14 @@ class Engine:
             born, blocked = reproduce(pop, self.config, self.streams, self.geometry, self.tick + 1)
             self.born_total += born
             self.blocked_total += blocked
+            self.lineage.record_births(pop)
             self._die(pop)
             self._advance(pop)
 
         self.food.regenerate(self.streams["resources"], self.climate.growth)
         self.tick += 1
+        if self.tick % self.config.species.interval == 0:
+            self.species.update(pop, self.tick)
         if self.tick % self.config.metrics.sample_interval == 0:
             self._record_metrics()
 
@@ -332,6 +341,7 @@ class Engine:
         for code, count in enumerate(np.bincount(cause, minlength=len(DEATH_CAUSES))):
             self.deaths_by_cause[DEATH_CAUSES[code]] += int(count)
         self.dead_total += int(dead.sum())
+        self.lineage.record_deaths(pop.id[dead], self.tick + 1, cause)
         pop.keep(~dead)
 
     def _advance(self, pop: Population) -> None:
@@ -354,6 +364,7 @@ class Engine:
         record["deaths_by_cause"] = dict(self.deaths_by_cause)
         record["blocked_births"] = self.blocked_total
         record["immigrants"] = self.immigrated_total
+        record["species"] = len(self.species.living)
         record["hunters"] = int(hunter_mask(self.population, self.config.predation).sum())
         self.history.append(record)
 
@@ -367,6 +378,15 @@ class Engine:
         hasher = hashlib.sha256()
         hasher.update(np.int64(self.tick).tobytes())
         hasher.update(np.int64(self.food.count).tobytes())
-        for array in (pop.id, pop.x, pop.y, pop.energy, pop.health, pop.age, pop.genes):
+        for array in (
+            pop.id,
+            pop.x,
+            pop.y,
+            pop.energy,
+            pop.health,
+            pop.age,
+            pop.genes,
+            pop.weights,
+        ):
             hasher.update(np.ascontiguousarray(array).tobytes())
         return hasher.hexdigest()

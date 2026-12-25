@@ -329,6 +329,18 @@ class PredationConfig(ConfigModel):
     )
 
 
+class SpeciesConfig(ConfigModel):
+    """How genetic clusters ("simulated species") are told apart. Never affects the organisms."""
+
+    interval: int = Field(50, ge=1, le=10_000, description="Ticks between species updates.")
+    threshold: float = Field(
+        0.45, gt=0, le=3, description="Genome distance beyond which an organism is a stray."
+    )
+    min_members: int = Field(
+        6, ge=1, le=1000, description="Strays needed to recognise a new species."
+    )
+
+
 class MetricsConfig(ConfigModel):
     sample_interval: int = Field(10, ge=1, le=10000, description="Ticks between metric samples.")
     diversity_sample_size: int = Field(
@@ -347,6 +359,7 @@ class SimulationConfig(ConfigModel):
     resources: ResourceConfig = Field(default_factory=ResourceConfig)
     organisms: OrganismConfig = Field(default_factory=OrganismConfig)
     predation: PredationConfig = Field(default_factory=PredationConfig)
+    species: SpeciesConfig = Field(default_factory=SpeciesConfig)
     climate: ClimateConfig = Field(default_factory=ClimateConfig)
     events: list[EventSpec] = Field(
         default_factory=list, max_length=200, description="Environmental events to schedule."
