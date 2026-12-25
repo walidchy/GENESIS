@@ -86,16 +86,18 @@ def sense(
     temperature: FloatArray,
     capacity: FloatArray,
     hunters: NDArray[np.bool_] | None = None,
+    vision: float = 1.0,
 ) -> FloatArray:
     """Build the ``(N, SENSOR_COUNT)`` sensor matrix for the whole population.
 
     ``hunters`` marks the organisms that hunt; without any, the prey and threat senses stay 0.
+    ``vision`` scales every sensing range (darkness shortens sight).
     """
     n = len(pop)
     out = np.zeros((n, SENSOR_COUNT), dtype=np.float64)
     if n == 0:
         return out
-    sensor_range = pop.phenotype["sensor_range"]
+    sensor_range = pop.phenotype["sensor_range"] * vision
 
     f_sin, f_cos, f_prox = _toward_nearest(food, pop.x, pop.y, sensor_range, pop.heading)
     self_idx = np.arange(n, dtype=np.int64)

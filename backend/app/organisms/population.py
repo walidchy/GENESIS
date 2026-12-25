@@ -100,6 +100,23 @@ class Population:
         self.weights = np.concatenate([self.weights, np.asarray(weights, dtype=np.float64)])
         self.refresh_phenotype()
 
+    def immigrate(
+        self,
+        genes: FloatArray,
+        x: FloatArray,
+        y: FloatArray,
+        heading: FloatArray,
+        weights: FloatArray | None,
+        tick: int,
+    ) -> None:
+        """Add unrelated founders to a living population: new ids, new lineages, generation 0."""
+        n = int(np.asarray(x).shape[0])
+        arrivals = Population.initial(genes, x, y, heading, np.zeros(n), weights)
+        ids = self.allocate_ids(n)
+        columns = {name: getattr(arrivals, name) for name in _SCALARS}
+        columns |= {"id": ids, "lineage": ids, "birth_tick": np.full(n, tick, dtype=np.int64)}
+        self.append(columns, arrivals.genes, arrivals.weights)
+
     @classmethod
     def initial(
         cls,
