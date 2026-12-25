@@ -3,20 +3,34 @@
     python -m app.cli run --preset first-life --ticks 2000
     python -m app.cli run --preset neural-minds --ticks 5000 --out run.json
     python -m app.cli presets
+    python -m app.cli experiment ../experiments/mutation-rate.json
 
 A run builds the engine from a preset (optionally overridden by ``--seed`` or a JSON
 ``--config`` file), advances it, prints periodic progress and a final summary, and can write
 the full metrics history to JSON. The CLI imports only the engine, so it is a faithful way to
 reproduce and inspect a run outside the server.
+
+An experiment file is an :class:`~app.experiments.spec.ExperimentSpec` as JSON. Every
+(condition, seed) cell runs in its own process; the result and one CSV row per run are written
+to ``--out`` and the declared primary outcome is compared across conditions.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
+from app.experiments.runner import (
+    compare_outcome,
+    compare_survival,
+    design_cautions,
+    run_experiment,
+    to_csv,
+)
+from app.experiments.spec import ExperimentSpec
 from app.simulation.config import SimulationConfig
 from app.simulation.engine import Engine
 from app.simulation.presets import get_preset, list_presets
@@ -70,6 +84,57 @@ def _summary(engine: Engine, quiet: bool) -> None:
     print(f"  diversity       {m['mean_pairwise_distance']:.3f} (mean pairwise genetic distance)")
 
 
+def _experiment(args: argparse.Namespace) -> int:
+    spec = ExperimentSpec.model_validate_json(Path(args.spec).read_text(encoding="utf-8"))
+    say = (lambda *_: None) if args.quiet else print
+    say(f"GENESIS experiment — {spec.name!r}")
+    if spec.question:
+        say(f"  question: {spec.question}")
+    say(f"  {len(spec.conditions)} conditions × {len(spec.seeds)} seeds × {spec.ticks} ticks")
+
+    def progress(done: int, total: int) -> None:
+        if not args.quiet:
+            print(f"\r  runs finished: {done}/{total}", end="", flush=True)
+
+    result = run_experiment(spec, workers=args.workers, on_progress=progress)
+    say(
+        f"\n  {result['provenance']['wall_seconds']} s on {result['provenance']['workers']} workers"
+    )
+
+    outcome = spec.primary_outcome
+    meta = result["outcomes"][outcome]
+    say(f"\n  {meta['label']} ({meta['unit'] or 'no unit'})")
+    say(f"  {'condition':<22} {'n':>3} {'mean':>10} {'95% CI':>22} {'sd':>9} {'extinct':>8}")
+    for condition in result["conditions"]:
+        s = condition["outcomes"][outcome]
+        interval = f"{s['ci_low']:.4g} to {s['ci_high']:.4g}"
+        say(
+            f"  {condition['label']:<22} {s['n']:>3} {s['mean']:>10.4g} {interval:>22} "
+            f"{s['sd']:>9.4g} {condition['extinctions']:>8}"
+        )
+    paired = args.paired and len(spec.conditions) == 2
+    if len(spec.conditions) == 1 or len(spec.seeds) == 1:
+        for caution in design_cautions(result):
+            say(f"  caution: {caution}")
+    else:
+        report = compare_outcome(result, outcome, args.alpha, paired)
+        result["analysis"] = {"primary": report, "survival": compare_survival(result)}
+        say(f"\n  H0: {report['hypotheses']['null']}")
+        say(f"  H1: {report['hypotheses']['alternative']}")
+        say(f"  {report['interpretation']}")
+        for caution in report["cautions"]:
+            say(f"  caution: {caution}")
+        say(f"  survival: {result['analysis']['survival']['interpretation']}")
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^a-z0-9]+", "-", spec.name.lower()).strip("-") or "experiment"
+    (out / f"{stem}.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
+    (out / f"{stem}.csv").write_text(to_csv(result), encoding="utf-8")
+    say(f"\n  wrote {out / (stem + '.json')} and {stem}.csv")
+    return 0
+
+
 def _presets(_: argparse.Namespace) -> int:
     for preset in list_presets():
         print(f"{preset.slug:<20} {preset.title:<22} {preset.question}")
@@ -90,12 +155,25 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--quiet", action="store_true", help="print nothing but errors")
     run.set_defaults(func=_run)
 
+    experiment = sub.add_parser("experiment", help="run a multi-seed experiment from a file")
+    experiment.add_argument("spec", help="experiment file (JSON)")
+    experiment.add_argument("--out", default="../experiments/output", help="output directory")
+    experiment.add_argument("--workers", type=int, default=None, help="worker processes")
+    experiment.add_argument("--alpha", type=float, default=0.05, help="significance level")
+    experiment.add_argument("--paired", action="store_true", help="compare seed by seed")
+    experiment.add_argument("--quiet", action="store_true", help="print nothing but errors")
+    experiment.set_defaults(func=_experiment)
+
     presets = sub.add_parser("presets", help="list the available presets")
     presets.set_defaults(func=_presets)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Reports contain characters such as η and χ; a legacy console code page must not crash.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure") and (stream.encoding or "").lower() != "utf-8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     return args.func(args)
 
