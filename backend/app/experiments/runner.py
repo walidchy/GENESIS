@@ -151,6 +151,9 @@ def summarize(spec: ExperimentSpec, runs: list[dict]) -> list[dict]:
                 "overrides": condition.overrides,
                 "runs": len(mine),
                 "extinctions": sum(run["extinct_at"] is not None for run in mine),
+                # Runs in which the population cap refused births: there the cap, not the
+                # ecology, set the population size.
+                "capped": sum(run["final"]["blocked_births"] > 0 for run in mine),
                 "outcomes": {
                     key: stats.describe([run["outcomes"][key] for run in mine]).to_dict()
                     for key in OUTCOMES
@@ -259,7 +262,23 @@ def outcome_values(result: dict, outcome: str) -> dict[str, list[float]]:
 def compare_outcome(result: dict, outcome: str, alpha: float = 0.05, paired: bool = False) -> dict:
     """The guided comparison of one outcome across the conditions of a finished experiment."""
     label = result["outcomes"][outcome]["label"].lower() if outcome in result["outcomes"] else ""
-    return compare_groups(outcome_values(result, outcome), label, alpha, paired)
+    report = compare_groups(outcome_values(result, outcome), label, alpha, paired)
+    report["cautions"] = design_cautions(result) + report["cautions"]
+    return report
+
+
+def design_cautions(result: dict) -> list[str]:
+    """Warnings about the design itself, whatever outcome is compared."""
+    cautions = []
+    for condition in result["conditions"]:
+        if condition.get("capped"):
+            cautions.append(
+                f"In {condition['capped']} of {condition['runs']} runs of "
+                f"{condition['label']!r} the population cap blocked births. There the cap, "
+                "not the ecology, limited the population: raise organisms.max_population "
+                "and run again before drawing conclusions."
+            )
+    return cautions
 
 
 def compare_survival(result: dict) -> dict:
