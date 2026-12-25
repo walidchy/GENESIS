@@ -105,6 +105,14 @@ OUTCOMES: dict[str, Outcome] = {
             _late_difference("population", "hunters"),
         ),
         Outcome(
+            "mean_food",
+            "Standing food, second half",
+            "pellets",
+            "Time-average number of pellets left uneaten. A population stops growing when food "
+            "is too thin for it to live on, so a lower level means it lives on thinner food.",
+            _late_mean("food"),
+        ),
+        Outcome(
             "max_generation",
             "Generations",
             "",
