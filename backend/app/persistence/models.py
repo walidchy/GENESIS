@@ -30,6 +30,14 @@ class Experiment(Base):
     description: Mapped[str] = mapped_column(Text, default="")
     preset_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     config: Mapped[dict[str, Any]] = mapped_column(JSON)
+    # queued → running → finished | failed | cancelled | interrupted
+    status: Mapped[str] = mapped_column(
+        String(20), default="created", server_default="created", index=True
+    )
+    # Everything a finished experiment knows beyond its runs: per-condition statistics,
+    # outcome definitions and provenance.
+    summary: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
