@@ -2,7 +2,12 @@
 
 Everything reported here was computed by the engine. Senses and the action are the ones of the
 organism's most recent tick, and a neural organism's activations come from running its own
-weights on exactly those senses. Nothing is reconstructed for display.
+weights on exactly those senses. For an organism that acts from a table of action values, the
+report shows the situation it was in, the values it compared, what it was born with and what
+its own experience has changed. Nothing is reconstructed for display.
+
+A table says *what* an organism prefers in each situation, not why in any deeper sense: the
+values are its running estimates of reward, and that is all the explanation there is.
 """
 
 from __future__ import annotations
@@ -15,6 +20,8 @@ from app.evolution.lineage import ALIVE
 from app.evolution.predation import hunter_mask
 from app.evolution.species import species_name
 from app.genetics.genome import GENES
+from app.learning.controller import TabularController
+from app.learning.states import ACTION_COUNT, ACTIONS, ENERGY, FOOD, OTHER, STATE_COUNT, describe
 from app.neural.network import activations, unpack
 from app.organisms.controllers import EAT, THROTTLE, TURN
 from app.organisms.sensors import SENSOR_NAMES
@@ -55,6 +62,7 @@ def inspect_organism(engine: Engine, organism_id: int) -> dict:
         "senses": None,
         "action": None,
         "network": None,
+        "learning": None,
     }
     rows = np.flatnonzero(engine.population.id == organism_id)
     if rows.size:
@@ -101,6 +109,8 @@ def _describe_living(engine: Engine, row: int, result: dict) -> None:
         "throttle": round(float(action[THROTTLE]), 3),
         "eat": bool(action[EAT] > 0.5),
     }
+    if isinstance(engine.controller, TabularController):
+        result["learning"] = _describe_learning(engine, row, int(seen[0]))
     if engine.architecture is not None:
         weights = pop.weights[row : row + 1]
         layers = activations(weights, senses[None, :], engine.architecture)
@@ -110,3 +120,36 @@ def _describe_living(engine: Engine, row: int, result: dict) -> None:
             "activations": [_rounded(layer[0]) for layer in layers],
             "weights": [_rounded(w[0]) for w, _ in unpack(weights, engine.architecture)],
         }
+
+
+def _describe_learning(engine: Engine, row: int, seen: int) -> dict:
+    """The table an organism acts from. ``row`` is its place now, ``seen`` in its last tick."""
+    pop, controller = engine.population, engine.controller
+    table = controller.table(pop)[row]
+    inborn = pop.weights[row].reshape(STATE_COUNT, ACTION_COUNT) if controller.inherits else None
+    state = int(controller.last_state[seen])
+    report = {
+        "kind": controller.kind,
+        "learns": controller.learns,
+        "inherits": controller.inherits,
+        "food": list(FOOD),
+        "energy": list(ENERGY),
+        "other": list(OTHER),
+        "actions": list(ACTIONS),
+        "state": state,
+        "situation": describe(state),
+        "choice": int(controller.last_choice[seen]),
+        "explored": bool(controller.last_explored[seen]),
+        "epsilon": 0.0,
+        "reward": None,
+        "changed": None,
+        "table": _rounded(table, 4),
+        "inborn": None if inborn is None else _rounded(inborn, 4),
+    }
+    if controller.learns:
+        start = np.zeros_like(table) if inborn is None else inborn
+        report["epsilon"] = round(float(controller.epsilon(pop.age[row : row + 1])[0]), 4)
+        report["reward"] = round(float(pop.acquired["q_reward"][row]), 5)
+        # In how many situations experience has moved a value away from what it was at birth.
+        report["changed"] = int((np.abs(table - start).max(axis=1) > 1e-9).sum())
+    return report
