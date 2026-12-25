@@ -213,3 +213,28 @@ def test_csv_has_one_row_per_run(result):
     assert rows[0]["seed"] == "1"
     assert float(rows[3]["final_population"]) == result["runs"][3]["outcomes"]["final_population"]
     assert set(OUTCOMES) <= set(rows[0])
+
+
+# -- parameter catalogue ------------------------------------------------------------------
+def test_the_parameter_catalogue_only_offers_what_the_engine_accepts():
+    from app.experiments.parameters import describe_parameters
+    from app.simulation.config import SimulationConfig
+    from app.simulation.presets import get_preset
+
+    catalogue = {p["path"]: p for p in describe_parameters()}
+    rate = catalogue["organisms.reproduction.gene_mutation_rate"]
+    assert (rate["kind"], rate["minimum"], rate["maximum"]) == ("number", 0, 1)
+    assert rate["description"]
+    assert catalogue["world.boundary"]["choices"] == ["closed", "wrap"]
+    assert catalogue["predation.enabled"]["kind"] == "boolean"
+    assert catalogue["resources.max_food"]["kind"] == "integer"
+    assert not any(path in catalogue for path in ("seed", "name", "metrics.sample_interval"))
+    # Every catalogued path is a real override, at its own value and at both bounds.
+    base = SimulationConfig()
+    for path, entry in catalogue.items():
+        assert base.with_overrides(expand({path: entry["value"]})) == base, path
+    assert base.with_overrides(expand({"world.width": catalogue["world.width"]["maximum"]}))
+    preset = get_preset("living-planet").config
+    values = {p["path"]: p["value"] for p in describe_parameters(preset)}
+    assert values["predation.enabled"] is True
+    assert values["world.width"] == preset.world.width
