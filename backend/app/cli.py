@@ -14,6 +14,9 @@ inspect a run outside the server.
 An experiment file is an :class:`~app.experiments.spec.ExperimentSpec` as JSON. Every
 (condition, seed) cell runs in its own process; the result, one CSV row per run and a printable
 report are written to ``--out`` and the declared primary outcome is compared across conditions.
+
+A file that cannot be read or that the engine does not accept ends the command with status 2
+and one line per problem, naming the setting at fault. A stack trace is kept for real faults.
 """
 
 from __future__ import annotations
@@ -23,6 +26,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from app.core.buildinfo import git_commit
 from app.experiments.dynamics import compare_dynamics
@@ -40,11 +45,27 @@ from app.simulation.engine import Engine
 from app.simulation.presets import get_preset, list_presets
 
 
+class UsageError(Exception):
+    """Something the caller gave is unusable; the message is all they need to see."""
+
+
+def _read_json(path: str, what: str) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except OSError as error:
+        raise UsageError(f"cannot read the {what} {path!r}: {error.strerror}") from error
+
+
 def _build_config(args: argparse.Namespace) -> SimulationConfig:
     config = get_preset(args.preset).config if args.preset else SimulationConfig()
     overrides: dict = {}
     if args.config:
-        overrides = json.loads(Path(args.config).read_text(encoding="utf-8"))
+        try:
+            overrides = json.loads(_read_json(args.config, "config file"))
+        except json.JSONDecodeError as error:
+            raise UsageError(f"the config file {args.config!r} is not JSON: {error}") from error
+        if not isinstance(overrides, dict):
+            raise UsageError(f"the config file {args.config!r} must hold a JSON object")
     if args.seed is not None:
         overrides["seed"] = args.seed
     return config.with_overrides(overrides) if overrides else config
@@ -89,7 +110,7 @@ def _summary(engine: Engine, quiet: bool) -> None:
 
 
 def _experiment(args: argparse.Namespace) -> int:
-    spec = ExperimentSpec.model_validate_json(Path(args.spec).read_text(encoding="utf-8"))
+    spec = ExperimentSpec.model_validate_json(_read_json(args.spec, "experiment file"))
     say = (lambda *_: None) if args.quiet else print
     say(f"GENESIS experiment — {spec.name!r}")
     if spec.question:
@@ -159,7 +180,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", help="run a simulation headless")
-    run.add_argument("--preset", help="start from a named preset (see 'presets')")
+    run.add_argument(
+        "--preset",
+        choices=[preset.slug for preset in list_presets()],
+        metavar="PRESET",
+        help="start from a named preset (see 'presets')",
+    )
     run.add_argument("--ticks", type=int, default=1000, help="number of ticks to simulate")
     run.add_argument("--seed", type=int, default=None, help="override the master seed")
     run.add_argument("--config", help="JSON file of config overrides")
@@ -188,7 +214,16 @@ def main(argv: list[str] | None = None) -> int:
         if hasattr(stream, "reconfigure") and (stream.encoding or "").lower() != "utf-8":
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except UsageError as error:
+        print(f"genesis: {error}", file=sys.stderr)
+    except ValidationError as error:
+        print(f"genesis: {error.error_count()} setting(s) not accepted", file=sys.stderr)
+        for issue in error.errors():
+            where = ".".join(str(part) for part in issue["loc"]) or "(file)"
+            print(f"  {where}: {issue['msg']}", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":  # pragma: no cover

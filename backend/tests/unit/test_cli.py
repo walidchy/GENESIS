@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import re
 
+import pytest
+
 from app.cli import main
 
 
@@ -118,3 +120,75 @@ def test_experiment_command_writes_the_result_and_one_row_per_run(tmp_path, caps
     page = (out / "tiny-food-test.html").read_text(encoding="utf-8")
     assert page.startswith("<!doctype html>")
     assert "Tiny food test" in page
+
+
+# -- unusable input ends with status 2 and a readable line, not a stack trace ---------------
+def test_an_experiment_file_the_engine_rejects_is_explained(tmp_path, capsys) -> None:
+    spec = {
+        "name": "Too many",
+        "preset": "first-life",
+        "conditions": [
+            {"label": f"c{i}", "overrides": {"resources.regen_rate": 1 + i}} for i in range(9)
+        ],
+        "seeds": [1, 2],
+        "ticks": 50,
+    }
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    assert main(["experiment", str(path), "--out", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "setting(s) not accepted" in err
+    assert "conditions: List should have at most 8 items" in err
+    assert "Traceback" not in err
+    assert list(tmp_path.glob("*.csv")) == []  # nothing ran
+
+
+def test_an_unknown_setting_in_an_experiment_file_is_named(tmp_path, capsys) -> None:
+    spec = {
+        "name": "Typo",
+        "preset": "first-life",
+        "conditions": [
+            {"label": "a", "overrides": {"resources.regen_rat": 1}},
+            {"label": "b", "overrides": {"resources.regen_rate": 2}},
+        ],
+        "seeds": [1, 2],
+        "ticks": 50,
+    }
+    path = tmp_path / "typo.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    assert main(["experiment", str(path), "--out", str(tmp_path)]) == 2
+    assert "regen_rat" in capsys.readouterr().err
+
+
+def test_a_missing_or_malformed_file_is_reported(tmp_path, capsys) -> None:
+    assert main(["experiment", str(tmp_path / "nowhere.json")]) == 2
+    assert "cannot read the experiment file" in capsys.readouterr().err
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert main(["experiment", str(broken)]) == 2
+    assert "setting(s) not accepted" in capsys.readouterr().err
+
+    assert main(["run", "--config", str(broken), "--ticks", "5", "--quiet"]) == 2
+    assert "is not JSON" in capsys.readouterr().err
+
+    listed = tmp_path / "list.json"
+    listed.write_text("[1, 2]", encoding="utf-8")
+    assert main(["run", "--config", str(listed), "--ticks", "5", "--quiet"]) == 2
+    assert "must hold a JSON object" in capsys.readouterr().err
+
+
+def test_a_config_value_out_of_range_is_named(tmp_path, capsys) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"organisms": {"learning": {"discount": 1.5}}}), encoding="utf-8")
+    assert main(["run", "--config", str(path), "--ticks", "5", "--quiet"]) == 2
+    err = capsys.readouterr().err
+    assert "organisms.learning.discount" in err
+    assert "Traceback" not in err
+
+
+def test_an_unknown_preset_is_refused_by_the_parser(capsys) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["run", "--preset", "no-such-world"])
+    assert stopped.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
