@@ -27,9 +27,13 @@ class FoodField:
 
     def __init__(self, config: ResourceConfig, terrain: Terrain) -> None:
         self.config = config
-        self.terrain = terrain
         self.x: FloatArray = np.empty(0, dtype=np.float64)
         self.y: FloatArray = np.empty(0, dtype=np.float64)
+        self.set_terrain(terrain)
+
+    def set_terrain(self, terrain: Terrain) -> None:
+        """Adopt a terrain and work out where food can grow on it."""
+        self.terrain = terrain
         # Per-cell spawn weights: fertility, zeroed on cells whose centre sits inside a rock.
         fertility = FERTILITY[terrain.biome].astype(np.float64)
         cx = (np.arange(terrain.nx) + 0.5) * terrain.cell
@@ -51,11 +55,11 @@ class FoodField:
         self.y = np.empty(0, dtype=np.float64)
         self._spawn(gen, self.config.initial_food)
 
-    def regenerate(self, gen: np.random.Generator) -> int:
-        """Spawn ``Poisson(regen_rate · (1 − F/K))`` pellets. Returns how many were added."""
+    def regenerate(self, gen: np.random.Generator, growth: float = 1.0) -> int:
+        """Spawn ``Poisson(growth · regen_rate · (1 − F/K))`` pellets; returns how many."""
         k = self.config.max_food
         deficit = max(0.0, 1.0 - self.count / k)
-        lam = self.config.regen_rate * deficit
+        lam = growth * self.config.regen_rate * deficit
         if lam <= 0.0:
             return 0
         n = int(gen.poisson(lam))

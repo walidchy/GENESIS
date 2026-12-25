@@ -14,7 +14,7 @@ noise library.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -116,6 +116,11 @@ class Terrain:
     obstacle_x: FloatArray
     obstacle_y: FloatArray
     obstacle_r: FloatArray
+    relief: FloatArray  # (ny, nx) in [0, 1]: dry ground high, wet ground low. Display only.
+
+    def with_fields(self, biome: IntArray, temperature: FloatArray) -> Terrain:
+        """A copy with other biomes and temperatures (the terrain itself is immutable)."""
+        return replace(self, biome=biome, temperature=temperature)
 
     def _cells(self, x: FloatArray, y: FloatArray) -> tuple[IntArray, IntArray]:
         cx = np.clip((np.asarray(x) / self.cell).astype(np.int64), 0, self.nx - 1)
@@ -156,6 +161,7 @@ def build_terrain(world: WorldConfig, gen: np.random.Generator) -> Terrain:
         biome = np.full((ny, nx), BIOME_KEYS.index(world.uniform_biome), dtype=np.int64)
         temperature = np.full((ny, nx), world.base_temperature, dtype=np.float64)
         temperature += TEMP_OFFSET[biome]
+        relief = np.full((ny, nx), 0.5, dtype=np.float64)
     else:
         moisture = value_noise(gen, ny, nx, period)
         warmth = value_noise(gen, ny, nx, period * 1.3)
@@ -169,6 +175,7 @@ def build_terrain(world: WorldConfig, gen: np.random.Generator) -> Terrain:
             )
         biome = _classify(moisture, base)
         temperature = base + TEMP_OFFSET[biome]
+        relief = 1.0 - moisture
 
     if world.obstacle_count > 0:
         ox = gen.uniform(0, world.width, world.obstacle_count)
@@ -179,4 +186,4 @@ def build_terrain(world: WorldConfig, gen: np.random.Generator) -> Terrain:
     else:
         ox = oy = orad = np.empty(0, dtype=np.float64)
 
-    return Terrain(geometry, cell, nx, ny, biome, temperature, ox, oy, orad)
+    return Terrain(geometry, cell, nx, ny, biome, temperature, ox, oy, orad, relief)

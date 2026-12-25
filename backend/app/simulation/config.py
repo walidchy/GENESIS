@@ -19,6 +19,7 @@ BoundaryMode = Literal["closed", "wrap"]
 BiomeLayout = Literal["procedural", "uniform", "bands"]
 BiomeKey = Literal["grassland", "forest", "desert", "wetland", "frozen", "volcanic"]
 ControllerKind = Literal["random", "rule", "neural"]
+EventKind = Literal["drought", "bloom", "heatwave", "cold_snap", "meteor", "migration"]
 
 CONFIG_VERSION = 1
 
@@ -89,6 +90,37 @@ class ResourceConfig(ConfigModel):
     )
     food_energy: float = Field(30.0, gt=0, le=1000, description="Energy in one plant pellet (EU).")
     food_radius: float = Field(2.5, gt=0, le=20, description="Pellet radius for contact (u).")
+
+
+class ClimateConfig(ConfigModel):
+    """Global cycles. Both are off (length 0) unless a world asks for them."""
+
+    day_length: int = Field(
+        0, ge=0, le=100_000, description="Ticks in a day-night cycle (0 = always day)."
+    )
+    night_vision: float = Field(
+        0.45, ge=0.05, le=1, description="Fraction of the sensing range left at full night."
+    )
+    season_length: int = Field(0, ge=0, le=1_000_000, description="Ticks in a year (0 = none).")
+    season_temperature: float = Field(
+        8.0, ge=0, le=40, description="Temperature swing between mean and midsummer (degrees)."
+    )
+    season_growth: float = Field(
+        0.6, ge=0, le=1, description="Swing of food regrowth over a year (fraction)."
+    )
+
+
+class EventSpec(ConfigModel):
+    """One environmental event: scheduled in a config, or triggered while a run is live."""
+
+    kind: EventKind
+    tick: int = Field(0, ge=0, le=10_000_000, description="Tick at which the event starts.")
+    duration: int = Field(400, ge=1, le=100_000, description="Ticks it lasts (lasting events).")
+    strength: float = Field(0.8, ge=0, le=1, description="Severity from 0 to 1.")
+    x: float | None = Field(None, ge=0, le=5000, description="Centre (u); random when omitted.")
+    y: float | None = Field(None, ge=0, le=5000, description="Centre (u); random when omitted.")
+    radius: float = Field(160.0, ge=10, le=2000, description="Blast or arrival radius (u).")
+    count: int = Field(30, ge=1, le=1000, description="Newcomers in a migration.")
 
 
 class FounderTraits(ConfigModel):
@@ -315,6 +347,10 @@ class SimulationConfig(ConfigModel):
     resources: ResourceConfig = Field(default_factory=ResourceConfig)
     organisms: OrganismConfig = Field(default_factory=OrganismConfig)
     predation: PredationConfig = Field(default_factory=PredationConfig)
+    climate: ClimateConfig = Field(default_factory=ClimateConfig)
+    events: list[EventSpec] = Field(
+        default_factory=list, max_length=200, description="Environmental events to schedule."
+    )
     metrics: MetricsConfig = Field(default_factory=MetricsConfig)
 
     @model_validator(mode="after")

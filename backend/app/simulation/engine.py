@@ -3,6 +3,7 @@
 A tick advances the whole world in a fixed order of explicit phases, each a vectorized pass
 over the population:
 
+0. **events**     — start scheduled and triggered events; work out this tick's climate
 1. **index**      — index food and organisms for nearest-neighbour queries
 2. **sense**      — every organism reads its normalized senses
 3. **decide**     — the controller turns senses into (turn, throttle, eat)
@@ -28,6 +29,15 @@ import numpy as np
 from numpy.typing import NDArray
 
 from app.analytics.metrics import sample as sample_metrics
+from app.environment.climate import Climate, climate_at
+from app.environment.events import (
+    CRATER_SHARE,
+    INSTANT,
+    ActiveEvent,
+    apply_events,
+    impact_injury,
+    scorch,
+)
 from app.environment.resources import FoodField
 from app.environment.terrain import build_terrain
 from app.evolution.predation import hunt, hunter_mask, plant_yield
@@ -45,7 +55,7 @@ from app.organisms.physiology import (
 )
 from app.organisms.population import Population
 from app.organisms.sensors import sense
-from app.simulation.config import SimulationConfig
+from app.simulation.config import EventSpec, SimulationConfig
 from app.simulation.geometry import Geometry, wrap_angle
 from app.simulation.rng import RandomStreams
 from app.simulation.spatial import NeighbourIndex, first_per_query
@@ -67,15 +77,21 @@ class Engine:
         self.food = FoodField(config.resources, self.terrain)
         self.food.seed_initial(self.streams["resources"])
         self.controller = make_controller(config)
-        self._neural = config.organisms.controller == "neural"
-        self._arch = neural_architecture(config) if self._neural else None
+        neural = config.organisms.controller == "neural"
+        self._arch = neural_architecture(config) if neural else None
 
         self.tick = 0
         self.born_total = 0
         self.dead_total = 0
         self.blocked_total = 0
+        self.immigrated_total = 0
         self.deaths_by_cause = dict.fromkeys(DEATH_CAUSES, 0)
         self._killed_ids = np.empty(0, dtype=np.int64)
+        self.active_events: list[ActiveEvent] = []
+        self.event_log: list[dict] = []
+        self.world_version = 0  # grows whenever the terrain itself changes
+        self._queue: list[tuple[EventSpec, str]] = []
+        self.climate: Climate = climate_at(0, config.climate)
         self.population = self._found_population()
         self.history: list[dict] = []
         self._record_metrics()
@@ -93,20 +109,15 @@ class Engine:
         )
         n = genes.shape[0]
         x, y = self._place(n)
-        heading = self.streams["founders"].uniform(-np.pi, np.pi, n)
-        weights = (
-            init_weights(
-                self.streams["founders"],
-                n,
-                self._arch,
-                self.config.organisms.neural.weight_init_scale,
-            )
-            if self._neural
-            else None
-        )
-        pop = Population.initial(genes, x, y, heading, np.zeros(n), weights)
+        heading = gen.uniform(-np.pi, np.pi, n)
+        pop = Population.initial(genes, x, y, heading, np.zeros(n), self._founder_brains(gen, n))
         pop.energy = org.initial_energy * pop.capacity(org.metabolism.energy_capacity)
         return pop
+
+    def _founder_brains(self, gen: np.random.Generator, n: int) -> FloatArray | None:
+        if self._arch is None:
+            return None
+        return init_weights(gen, n, self._arch, self.config.organisms.neural.weight_init_scale)
 
     def _place(self, n: int) -> tuple[FloatArray, FloatArray]:
         """Random positions clear of obstacles (a few resample rounds, then accept)."""
@@ -122,18 +133,92 @@ class Engine:
             y[blocked] = gen.uniform(0, self.geometry.height, k)
         return x, y
 
+    # -- events -------------------------------------------------------------
+    def trigger(self, spec: EventSpec) -> None:
+        """Queue an event by hand. It takes effect at the start of the next tick."""
+        self._queue.append((spec, "manual"))
+
+    def _begin_events(self) -> None:
+        """Start everything due now and derive the climate of this tick."""
+        due = [(spec, "scheduled") for spec in self.config.events if spec.tick == self.tick]
+        due += self._queue
+        self._queue = []
+        for spec, source in due:
+            self._start(spec, source)
+        self.active_events = [event for event in self.active_events if event.ends > self.tick]
+        self.climate = apply_events(climate_at(self.tick, self.config.climate), self.active_events)
+
+    def _start(self, spec: EventSpec, source: str) -> None:
+        gen = self.streams["events"]
+        width, height = self.geometry.width, self.geometry.height
+        # Always draw both coordinates: a chosen centre must not shift later random events.
+        rx, ry = gen.uniform(0, width), gen.uniform(0, height)
+        x = min(spec.x, width) if spec.x is not None else rx
+        y = min(spec.y, height) if spec.y is not None else ry
+        spec = spec.model_copy(update={"tick": self.tick, "x": float(x), "y": float(y)})
+        effect: dict = {}
+        if spec.kind == "meteor":
+            effect = self._impact(spec)
+        elif spec.kind == "migration":
+            effect = self._migrate(spec)
+        if spec.kind not in INSTANT:
+            self.active_events.append(
+                ActiveEvent(spec.kind, spec.strength, self.tick + spec.duration)
+            )
+        self.event_log.append({**spec.model_dump(), "source": source, "effect": effect})
+
+    def _impact(self, spec: EventSpec) -> dict:
+        pop, food = self.population, self.food
+        center = np.float64(spec.x), np.float64(spec.y)
+        injury = impact_injury(self.geometry.distance(pop.x, pop.y, *center), spec)
+        pop.health = np.clip(pop.health - injury, 0.0, 1.0)
+        crater = CRATER_SHARE * spec.radius
+        burnt = self.geometry.distance(food.x, food.y, *center) <= crater
+        food.remove(burnt)
+        self.terrain = scorch(self.terrain, spec.x, spec.y, crater)
+        food.set_terrain(self.terrain)
+        self.world_version += 1
+        return {
+            "injured": int((injury > 0).sum()),
+            "fatal": int((pop.health <= 0).sum()),
+            "food_burnt": int(burnt.sum()),
+        }
+
+    def _migrate(self, spec: EventSpec) -> dict:
+        """Unrelated newcomers with widely spread genes arrive. The population cap still holds."""
+        org, pop = self.config.organisms, self.population
+        n = min(spec.count, org.max_population - len(pop))
+        if n <= 0:
+            return {"arrived": 0}
+        gen = self.streams["events"]
+        genes = found_genes(gen, n, org.founders, max(0.15, 2 * org.founder_spread))
+        x = np.clip(spec.x + gen.normal(0, spec.radius / 3, n), 1, self.geometry.width - 1)
+        y = np.clip(spec.y + gen.normal(0, spec.radius / 3, n), 1, self.geometry.height - 1)
+        clear = ~self.terrain.blocks(x, y, 3.0)
+        genes, x, y = genes[clear], x[clear], y[clear]
+        n = int(clear.sum())
+        heading = gen.uniform(-np.pi, np.pi, n)
+        pop.immigrate(genes, x, y, heading, self._founder_brains(gen, n), self.tick)
+        arrivals = slice(len(pop) - n, None)
+        full = pop.capacity(org.metabolism.energy_capacity)[arrivals]
+        pop.energy[arrivals] = org.initial_energy * full
+        self.immigrated_total += n
+        return {"arrived": n}
+
     # -- the tick -----------------------------------------------------------
     def step(self) -> None:
+        self._begin_events()
         pop = self.population
         if len(pop) > 0:
             food = NeighbourIndex(self.geometry, self.food.x, self.food.y)
             others = NeighbourIndex(self.geometry, pop.x, pop.y)
             _, temperature, _, hazard = self.terrain.sample(pop.x, pop.y)
+            temperature = temperature + self.climate.temperature
             capacity = pop.capacity(self.config.organisms.metabolism.energy_capacity)
 
             hunters = hunter_mask(pop, self.config.predation)
 
-            senses = sense(pop, food, others, temperature, capacity, hunters)
+            senses = sense(pop, food, others, temperature, capacity, hunters, self.climate.vision)
             action = self.controller.decide(pop, senses, self.streams["controllers"])
 
             self._move(pop, action)
@@ -156,7 +241,7 @@ class Engine:
             self._die(pop)
             self._advance(pop)
 
-        self.food.regenerate(self.streams["resources"])
+        self.food.regenerate(self.streams["resources"], self.climate.growth)
         self.tick += 1
         if self.tick % self.config.metrics.sample_interval == 0:
             self._record_metrics()
@@ -268,6 +353,7 @@ class Engine:
         record["deaths"] = self.dead_total
         record["deaths_by_cause"] = dict(self.deaths_by_cause)
         record["blocked_births"] = self.blocked_total
+        record["immigrants"] = self.immigrated_total
         record["hunters"] = int(hunter_mask(self.population, self.config.predation).sum())
         self.history.append(record)
 
