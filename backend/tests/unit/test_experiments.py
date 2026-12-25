@@ -201,6 +201,22 @@ def test_outcomes_are_compared_with_runs_as_the_unit(result):
         outcome_values(result, "happiness")
 
 
+def test_a_declared_control_is_what_the_others_are_compared_with():
+    three = spec(
+        conditions=[
+            {"label": "usual", "overrides": {}},
+            {"label": "less", "overrides": {"resources.initial_food": 20}},
+            {"label": "more", "overrides": {"resources.initial_food": 300}},
+        ],
+        control="usual",
+        ticks=60,
+    )
+    report = compare_outcome(run_experiment(three, workers=1), "final_population")
+    assert [(p["a"], p["b"]) for p in report["pairwise"]] == [("less", "usual"), ("more", "usual")]
+    with pytest.raises(ValidationError, match="not one of the conditions"):
+        spec(control="placebo")
+
+
 def test_survival_is_compared_as_counts(result):
     report = compare_survival(result)
     assert report["labels"] == ["scarce", "rich"]

@@ -263,7 +263,8 @@ def outcome_values(result: dict, outcome: str) -> dict[str, list[float]]:
 def compare_outcome(result: dict, outcome: str, alpha: float = 0.05, paired: bool = False) -> dict:
     """The guided comparison of one outcome across the conditions of a finished experiment."""
     label = result["outcomes"][outcome]["label"].lower() if outcome in result["outcomes"] else ""
-    report = compare_groups(outcome_values(result, outcome), label, alpha, paired)
+    control = result["spec"].get("control")
+    report = compare_groups(outcome_values(result, outcome), label, alpha, paired, control)
     report["cautions"] = design_cautions(result) + report["cautions"]
     return report
 
