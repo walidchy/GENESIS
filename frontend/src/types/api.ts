@@ -182,6 +182,39 @@ export interface NetworkReport {
   weights: number[][][];
 }
 
+/**
+ * The table of action values an organism acts from, for the controllers that use one. Values
+ * are the engine's own; `inborn` is what the organism was born with, where a table is inherited.
+ */
+export interface LearningReport {
+  kind: 'qlearning' | 'instinct' | 'hybrid';
+  /** Whether its own experience changes the values. */
+  learns: boolean;
+  /** Whether it was born with a table from its parent. */
+  inherits: boolean;
+  /** Names of the readings a situation is made of, in table order. */
+  food: string[];
+  energy: string[];
+  other: string[];
+  actions: string[];
+  /** The situation of its latest tick: a row of `table`. */
+  state: number;
+  situation: { food: string; energy: string; other: string };
+  /** The action of its latest tick: a column of `table`. */
+  choice: number;
+  /** Whether that action was a random try instead of the best-valued one. */
+  explored: boolean;
+  /** Its chance of a random try at its age. */
+  epsilon: number;
+  /** Reward of its latest tick; null for an organism that does not learn. */
+  reward: number | null;
+  /** Situations where experience has moved a value; null for one that does not learn. */
+  changed: number | null;
+  /** `table[situation][action]`: the values it acts on now. */
+  table: number[][];
+  inborn: number[][] | null;
+}
+
 export interface OrganismReport {
   id: number;
   alive: boolean;
@@ -212,6 +245,7 @@ export interface OrganismReport {
   senses: Record<string, number> | null;
   action: { turn: number; throttle: number; eat: boolean } | null;
   network: NetworkReport | null;
+  learning: LearningReport | null;
 }
 
 export type ControlAction = 'play' | 'pause' | 'step' | 'speed' | 'reset';
