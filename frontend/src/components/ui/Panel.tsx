@@ -48,7 +48,7 @@ export function Stat({
 }) {
   return (
     <div title={hint} className="min-w-0">
-      <p className="eyebrow truncate">{label}</p>
+      <p className="eyebrow truncate max-sm:tracking-[0.06em]">{label}</p>
       <p className={cx('data truncate text-lg leading-tight', tone)}>
         {value}
         {unit && <span className="ml-1 text-xs text-mist-400">{unit}</span>}
