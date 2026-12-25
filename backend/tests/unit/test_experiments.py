@@ -206,6 +206,27 @@ def test_survival_is_compared_as_counts(result):
     assert report["interpretation"]
 
 
+def test_a_population_cap_that_binds_is_reported_as_a_design_flaw():
+    crowded = spec(
+        base={**SMALL, "organisms": {"initial_population": 30, "max_population": 34}},
+        conditions=[
+            {"label": "a", "overrides": {"resources.initial_food": 300}},
+            {"label": "b", "overrides": {"resources.initial_food": 310}},
+        ],
+        seeds=[1, 2],
+        ticks=600,
+    )
+    capped = run_experiment(crowded, workers=1)
+    assert [c["capped"] for c in capped["conditions"]] == [2, 2]
+    cautions = compare_outcome(capped, "final_population")["cautions"]
+    assert sum("population cap blocked births" in caution for caution in cautions) == 2
+
+
+def test_runs_below_the_cap_carry_no_such_warning(result):
+    assert [c["capped"] for c in result["conditions"]] == [0, 0]
+    assert not any("cap" in c for c in compare_outcome(result, "final_population")["cautions"])
+
+
 def test_csv_has_one_row_per_run(result):
     rows = list(csv.DictReader(io.StringIO(to_csv(result))))
     assert len(rows) == 6
