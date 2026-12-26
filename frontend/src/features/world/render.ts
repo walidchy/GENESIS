@@ -1,43 +1,23 @@
 /**
- * Pure rendering helpers for the world canvas — kept out of the component so they can be unit
- * tested. Colour encodes an organism's energy: starving organisms glow warm (alarm → ember),
- * thriving ones glow cool (lumen), matching the design system's meaning for those hues.
+ * Pure rendering helpers for the flat map, the view of the world on a machine without WebGL.
+ * They are kept out of the component so they can be unit tested. Colour means what the page's
+ * legend says: both come from the same definition in `scene/colors`.
  */
 import type { Frame, WorldSummary } from '../../types/api';
+import { colorizer, type ColorMode } from './scene/colors';
 
-type RGB = [number, number, number];
-interface Stop {
-  at: number;
-  rgb: RGB;
+/** What the page asks the flat map to show beyond positions. */
+export interface Look {
+  /** What an organism's colour encodes. */
+  mode: ColorMode;
+  /** Places an organism of this world can remember: the top of the memory ramp. */
+  slots: number;
+  selected: number | null;
+  /** How far the selected organism sees, in world units; 0 draws no circle. */
+  sight: number;
 }
 
-// Stops along the energy axis, low → high, taken from the GENESIS palette.
-const ENERGY_STOPS: Stop[] = [
-  { at: 0.0, rgb: [0xff, 0x4d, 0x6d] }, // alarm-500 — starving
-  { at: 0.35, rgb: [0xff, 0x8a, 0x3d] }, // ember-500
-  { at: 0.7, rgb: [0x8f, 0xe3, 0x88] }, // moss-400
-  { at: 1.0, rgb: [0x4f, 0xe9, 0xd8] }, // lumen-400 — thriving
-];
-const FALLBACK: Stop = { at: 0, rgb: [255, 255, 255] };
-
-export function energyColor(energy: number): string {
-  const e = Math.max(0, Math.min(1, energy));
-  let lo: Stop = ENERGY_STOPS[0] ?? FALLBACK;
-  let hi: Stop = ENERGY_STOPS[ENERGY_STOPS.length - 1] ?? FALLBACK;
-  for (let i = 0; i < ENERGY_STOPS.length - 1; i++) {
-    const a = ENERGY_STOPS[i];
-    const b = ENERGY_STOPS[i + 1];
-    if (a && b && e >= a.at && e <= b.at) {
-      lo = a;
-      hi = b;
-      break;
-    }
-  }
-  const span = hi.at - lo.at || 1;
-  const t = (e - lo.at) / span;
-  const mix = (c: number, d: number) => Math.round(c + (d - c) * t);
-  return `rgb(${mix(lo.rgb[0], hi.rgb[0])}, ${mix(lo.rgb[1], hi.rgb[1])}, ${mix(lo.rgb[2], hi.rgb[2])})`;
-}
+const DEFAULT_LOOK: Look = { mode: 'species', slots: 0, selected: null, sight: 0 };
 
 /** Fit a world of (width × height) into a box, returning scale and centering offsets. */
 export function fitWorld(
@@ -50,6 +30,49 @@ export function fitWorld(
     offsetX: (box.width - world.width * scale) / 2,
     offsetY: (box.height - world.height * scale) / 2,
   };
+}
+
+/** How far from an organism a click on the flat map may land and still select it, in pixels. */
+export const PICK_REACH = 14;
+const SELECTION_COLOR = '#f2f7fb'; // mist-50
+
+/** World coordinates under a point of the flat map, or null in the margin around the world. */
+export function groundAt(
+  world: Pick<WorldSummary, 'width' | 'height'>,
+  box: { width: number; height: number },
+  at: { x: number; y: number },
+): { x: number; y: number } | null {
+  const { scale, offsetX, offsetY } = fitWorld(world, box);
+  const x = (at.x - offsetX) / scale;
+  const y = (at.y - offsetY) / scale;
+  return x >= 0 && y >= 0 && x <= world.width && y <= world.height ? { x, y } : null;
+}
+
+/**
+ * The organism drawn nearest to a point of the flat map, or null when the click lands on open
+ * ground. `at` is measured in CSS pixels from the top left of the box the map is fitted in. O(n).
+ */
+export function organismAt(
+  world: Pick<WorldSummary, 'width' | 'height'>,
+  organisms: Pick<Frame['organisms'], 'id' | 'x' | 'y'>,
+  box: { width: number; height: number },
+  at: { x: number; y: number },
+  reach = PICK_REACH,
+): number | null {
+  const { scale, offsetX, offsetY } = fitWorld(world, box);
+  let best: number | null = null;
+  let nearest = reach;
+  for (let i = 0; i < organisms.id.length; i++) {
+    const distance = Math.hypot(
+      (organisms.x[i] ?? 0) * scale + offsetX - at.x,
+      (organisms.y[i] ?? 0) * scale + offsetY - at.y,
+    );
+    if (distance <= nearest) {
+      nearest = distance;
+      best = organisms.id[i] ?? null;
+    }
+  }
+  return best;
 }
 
 /** Render the biome grid onto an offscreen canvas once per world (cheap to blit afterwards). */
@@ -72,7 +95,11 @@ export function paintBiomes(world: WorldSummary): HTMLCanvasElement {
   return canvas;
 }
 
-/** Draw one frame of the authoritative world state onto a 2D context. */
+/**
+ * Draw one frame of the authoritative world state onto a 2D context: ground, rocks, food, then
+ * every organism in the colour of the chosen mode, with a ring around the selected one and a
+ * faint circle as wide as its sight. O(organisms + food).
+ */
 export function drawWorld(
   ctx: CanvasRenderingContext2D,
   world: WorldSummary,
@@ -80,7 +107,9 @@ export function drawWorld(
   biomes: HTMLCanvasElement,
   box: { width: number; height: number },
   dpr = 1,
+  look: Partial<Look> = {},
 ): void {
+  const { mode, slots, selected, sight } = { ...DEFAULT_LOOK, ...look };
   const { scale, offsetX, offsetY } = fitWorld(world, box);
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -109,12 +138,14 @@ export function drawWorld(
   }
 
   const o = frame.organisms;
+  const colourOf = colorizer(mode, frame, slots);
   for (let i = 0; i < o.x.length; i++) {
     const px = (o.x[i] ?? 0) * scale;
     const py = (o.y[i] ?? 0) * scale;
     const heading = o.heading[i] ?? 0;
     const radius = Math.max(1.5, (o.size[i] ?? 1) * 2.4 * scale);
-    const colour = energyColor(o.energy[i] ?? 0);
+    const [red, green, blue] = colourOf(i);
+    const colour = `rgb(${Math.round(red * 255)}, ${Math.round(green * 255)}, ${Math.round(blue * 255)})`;
     ctx.fillStyle = colour;
     ctx.beginPath();
     ctx.arc(px, py, radius, 0, Math.PI * 2);
@@ -126,6 +157,21 @@ export function drawWorld(
     ctx.lineTo(px + Math.cos(heading) * radius * 2, py + Math.sin(heading) * radius * 2);
     ctx.stroke();
     ctx.globalAlpha = 1;
+    if (o.id[i] === selected) {
+      ctx.strokeStyle = SELECTION_COLOR;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      if (sight > 0) {
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath();
+        ctx.arc(px, py, sight * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
   }
   ctx.restore();
 }

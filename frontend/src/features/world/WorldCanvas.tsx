@@ -1,23 +1,44 @@
 /**
- * Renders the authoritative world state on a 2D canvas. It reads the latest frame from a ref on
- * its own animation loop, so it keeps drawing smoothly (and interpolation could later live here)
- * without re-rendering on every frame message. The biome backdrop is painted once per world.
+ * The flat map: the world on a 2D canvas, for a machine without WebGL. It reads the latest frame
+ * from a ref on its own animation loop, so it keeps drawing without re-rendering on every frame
+ * message. The ground is painted once per world. It shows positions, the chosen colour mode and
+ * the selection, and takes clicks that select an organism or place an event.
  */
 import { useEffect, useRef } from 'react';
 
 import type { Frame, WorldSummary } from '../../types/api';
-import { drawWorld, paintBiomes } from './render';
+import { drawWorld, groundAt, organismAt, paintBiomes, type Look } from './render';
+
+/** Space the page's header takes above the map, in pixels. */
+const HEADER = 76;
 
 export function WorldCanvas({
   world,
   frameRef,
+  look,
+  placing = false,
+  insets = { right: 0, bottom: 0 },
+  onSelect,
+  onPlace,
 }: {
   world: WorldSummary | null;
   frameRef: React.RefObject<Frame | null>;
+  look?: Partial<Look>;
+  /** Whether the next click chooses the place of an event instead of selecting an organism. */
+  placing?: boolean;
+  /** Pixels hidden behind panels on the right and at the bottom. */
+  insets?: { right: number; bottom: number };
+  /** Called with the organism under a click, or null for open ground. */
+  onSelect?: (id: number | null) => void;
+  onPlace?: (x: number, y: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const biomesRef = useRef<HTMLCanvasElement | null>(null);
+  const lookRef = useRef(look);
+  useEffect(() => {
+    lookRef.current = look;
+  }, [look]);
 
   useEffect(() => {
     biomesRef.current = world ? paintBiomes(world) : null;
@@ -35,25 +56,47 @@ export function WorldCanvas({
       if (!canvas || !container || !world || !biomes || !frame) return;
       const box = { width: container.clientWidth, height: container.clientHeight };
       if (box.width === 0 || box.height === 0) return;
-      if (canvas.width !== Math.round(box.width * dpr)) {
+      if (
+        canvas.width !== Math.round(box.width * dpr) ||
+        canvas.height !== Math.round(box.height * dpr)
+      ) {
         canvas.width = Math.round(box.width * dpr);
         canvas.height = Math.round(box.height * dpr);
         canvas.style.width = `${box.width}px`;
         canvas.style.height = `${box.height}px`;
       }
       const ctx = canvas.getContext('2d');
-      if (ctx) drawWorld(ctx, world, frame, biomes, box, dpr);
+      if (ctx) drawWorld(ctx, world, frame, biomes, box, dpr, lookRef.current);
     };
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
   }, [world, frameRef]);
 
+  const click = (event: React.MouseEvent<HTMLCanvasElement>) => {
+    const frame = frameRef.current;
+    if (!world || !frame) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const at = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+    if (placing) {
+      const spot = groundAt(world, bounds, at);
+      if (spot) onPlace?.(spot.x, spot.y);
+    } else {
+      onSelect?.(organismAt(world, frame.organisms, bounds, at));
+    }
+  };
+
   return (
     <div
       ref={containerRef}
-      className="relative size-full overflow-hidden rounded-xl bg-abyss-950 ring-1 ring-abyss-600/50"
+      className="absolute left-0 overflow-hidden bg-abyss-950"
+      style={{ top: HEADER, right: insets.right, bottom: insets.bottom }}
     >
-      <canvas ref={canvasRef} className="block size-full" aria-label="Live simulation world" />
+      <canvas
+        ref={canvasRef}
+        className={placing ? 'block cursor-crosshair' : 'block'}
+        aria-label="Live flat map of the simulated world"
+        onClick={click}
+      />
       {!world && (
         <p className="absolute inset-0 grid place-items-center text-sm text-mist-400">
           Connecting to the engine…

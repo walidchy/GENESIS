@@ -1,4 +1,8 @@
-/** React shell around the 3D scene, with the flat canvas map as fallback when WebGL is missing. */
+/**
+ * React shell around the 3D scene, with the flat map as fallback when WebGL is missing. The flat
+ * map has no camera to follow with and does not draw remembered places on the ground; the
+ * inspector's own memory map still shows them.
+ */
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { Frame, MemoryReport, WorldSummary } from '../../types/api';
@@ -104,7 +108,19 @@ export function WorldView(props: WorldViewProps) {
     [scene],
   );
 
-  if (flat) return <WorldCanvas world={world} frameRef={frameRef} />;
+  if (flat) {
+    return (
+      <WorldCanvas
+        world={world}
+        frameRef={frameRef}
+        look={{ mode, slots: world?.memory?.slots ?? 0, selected, sight: senseRadius }}
+        placing={placing !== null}
+        insets={insets}
+        onSelect={onSelect}
+        onPlace={onPlace}
+      />
+    );
+  }
   return (
     <div
       ref={containerRef}
