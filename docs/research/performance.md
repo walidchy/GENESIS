@@ -95,6 +95,30 @@ The neighbour search (`query`, `nearest`, `first_per_query` and the `repeat` cal
 which it makes) takes about two fifths of a tick. Deciding what to do is 2%. If the engine ever has to
 be faster, the spatial index is where the time is.
 
+## The same laptop on battery
+
+Later the same day the laptop was running on battery (62% charge, Windows power plan
+"Balanced"), and the browser tests showed worlds advancing far more slowly than the tables
+above allow. The benchmark was run again:
+
+| World | Organisms | ms per tick (wall) | lowest to highest | ms per tick (processor) | Ticks per second | Other load |
+|---|---:|---:|---:|---:|---:|---:|
+| `living-planet`, earlier (from the table above) | 800 | 4.92 | 3.82 to 5.86 | 4.49 | 203 | 22% |
+| `living-planet`, on battery | 800 | 35.36 | 30.36 to 49.50 | 32.62 | 28 | 24% |
+
+Seven times slower, with about the same load from other programs. The processor time rose
+with the wall time, so the process was not waiting for anything: the processor itself was
+running slower. To rule the code out, the commit the first table was measured on was timed
+again in the same minutes as the current one, over the first 600 ticks of `living-planet`:
+50.7 ticks per second for the old commit, 54.4 for the current one. The difference is in the
+machine, not in the code. Whether the laptop was plugged in during the earlier measurement
+was not recorded, so the power state is the likely cause and not an established one.
+
+Two things follow. On battery a live world advances at a few tens of ticks per second at
+most, whatever speed is asked for; the page shows the speed it measures, so it says so. And
+a test must wait for a tick to be reached, never for a time: the first version of the browser
+tests assumed a speed, and failed on battery for that reason alone.
+
 ## What a feature costs: memory
 
 Costed before it was called cheap. The same world of about 960 organisms, with no memory and
@@ -127,6 +151,8 @@ reported as performance.
   own costs, and the simulation rate, the publication rate and the drawing rate are separate
   ([decision 0005](../decisions/0005-separate-simulation-and-rendering-rates.md)).
 - **Other machines.** One laptop. A desktop processor or a different NumPy build will differ.
+- **Power states in general.** One measurement on battery. How much slower depends on the
+  charge, the power plan and the temperature of the machine, none of which was varied.
 - **Variation between days.** Three runs on one day agree within 6%. That is the only
   estimate of the measurement's noise.
 - **Denser worlds.** The scaling table holds the density fixed. A world packed more tightly
