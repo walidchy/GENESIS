@@ -7,8 +7,10 @@ teaching as much as testing: every number in the answer is traceable to a named 
 
 Two conditions: Welch's t-test (or the paired t-test when the same seeds were used for both and
 ``paired`` is set), with the Mann–Whitney U test as a check that needs no normality.
-Three or more: one-way ANOVA with Kruskal–Wallis as the check, then every pair by Welch's
-t-test with Holm's correction.
+Three or more: Welch's ANOVA, which like Welch's t-test does not assume that the conditions
+vary equally, with Kruskal–Wallis as the check, then every pair by Welch's t-test with Holm's
+correction. A condition whose runs all gave the same value has no variance to weigh; then the
+classical one-way ANOVA is shown instead, with a caution.
 """
 
 from __future__ import annotations
@@ -37,6 +39,11 @@ def magnitude(effect: float | None) -> str:
 
 def _number(value: float) -> str:
     return f"{value:.3g}"
+
+
+def _df(value: float) -> str:
+    """Degrees of freedom as written in a sentence: whole when they are, else one decimal."""
+    return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
 
 
 def p_text(value: float) -> str:
@@ -79,6 +86,8 @@ def compare_groups(
     cautions: list[str] = []
     pairwise: list[dict] = []
     two = len(labels) == 2
+    constant = [label for label in labels if summaries[label].variance == 0.0]
+    classical = not two and bool(constant)  # Welch's ANOVA cannot weigh a constant condition
 
     if two:
         primary = stats.paired_t(*values) if paired else stats.welch_t(*values)
@@ -86,8 +95,20 @@ def compare_groups(
         null = f"The mean of {outcome} is the same in {labels[0]} and {labels[1]}."
         alternative = f"The mean of {outcome} differs between {labels[0]} and {labels[1]}."
     else:
-        primary = stats.one_way_anova(values)
+        primary = stats.one_way_anova(values) if classical else stats.welch_anova(values)
         check = stats.kruskal_wallis(values)
+        if len(constant) == len(labels):
+            cautions.append(
+                "Every condition gave one value in all of its runs, so there is no "
+                "run-to-run variation to test a difference against."
+            )
+        elif constant:
+            cautions.append(
+                f"Every run of {', '.join(constant)} gave the same value, so that condition "
+                "has no variance and Welch's ANOVA is undefined. The classical one-way ANOVA "
+                "is shown instead; it assumes equal spreads, which these data do not have. "
+                "Rely on the Kruskal–Wallis result and the pairwise comparisons."
+            )
         null = f"The mean of {outcome} is the same in all {len(labels)} conditions."
         alternative = f"At least one condition has a different mean of {outcome}."
         if control is None:
@@ -129,7 +150,7 @@ def compare_groups(
         },
     ]
     if spread is not None:
-        equal_needed = not two
+        equal_needed = classical
         assumptions.append(
             {
                 "name": "Similar spread in every condition",
@@ -138,17 +159,12 @@ def compare_groups(
                 else "not required",
                 "detail": f"Brown–Forsythe {p_text(spread.p_value)}. "
                 + (
-                    "ANOVA assumes equal variances."
+                    "The classical ANOVA assumes equal variances."
                     if equal_needed
-                    else "Welch's test does not assume equal variances."
+                    else f"{primary.test} does not assume equal variances."
                 ),
             }
         )
-        if equal_needed and unequal:
-            cautions.append(
-                "The spreads differ between conditions, which ANOVA assumes they do not. "
-                "Rely on the Kruskal–Wallis result and the pairwise Welch tests."
-            )
 
     reject = primary.p_value < alpha
     if check is not None and (check.p_value < alpha) != reject:
@@ -187,7 +203,7 @@ def compare_groups(
         ordered = sorted(labels, key=lambda label: summaries[label].mean)
         differing = [f"{p['a']} vs {p['b']}" for p in pairwise if p["significant"]]
         detail = (
-            f"{primary.test} F({primary.df[0]:.0f}, {primary.df[1]:.0f}) = "
+            f"{primary.test} F({_df(primary.df[0])}, {_df(primary.df[1])}) = "
             f"{_number(primary.statistic)}, {p_text(primary.p_value)}, "
             f"η² = {_number(primary.effect_size or 0.0)}"
         )
