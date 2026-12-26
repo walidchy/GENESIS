@@ -1,0 +1,23 @@
+{
+  "name": "A population that remembers",
+  "question": "Does a world carry more organisms when all of them remember where they ate than when none does?",
+  "hypothesis": "No, or hardly. When every organism remembers, none gains on the others, and the food that grows is the same. Remembering foragers may graze the food a little lower, which lets slightly more grow, but each of them pays the upkeep of its memory: the population should be about the same without the upkeep and slightly smaller with it.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 80, "max_food": 80, "regen_rate": 1.2, "patchiness": 3.0 },
+    "organisms": { "initial_population": 110, "max_population": 900 }
+  },
+  "conditions": [
+    { "label": "no memory", "overrides": { "organisms.memory.slots": 0 } },
+    {
+      "label": "memory, no upkeep",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.0 }
+    },
+    { "label": "memory", "overrides": { "organisms.memory.slots": 4 } }
+  ],
+  "control": "no memory",
+  "seeds": [641, 642, 643, 644, 645, 646, 647, 648, 649, 650],
+  "ticks": 5000,
+  "primary_outcome": "mean_population"
+}
