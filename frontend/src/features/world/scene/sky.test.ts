@@ -64,10 +64,15 @@ describe('the sky of a world', () => {
   });
 
   it('changes smoothly, so a slow dawn has no jump in it', () => {
-    for (let i = 1; i < LIGHTS.length; i++) {
-      const a = skyTones(LIGHTS[i - 1] ?? 0, 0).haze;
-      const b = skyTones(LIGHTS[i] ?? 0, 0).haze;
-      for (let c = 0; c < 3; c++) expect(Math.abs((a[c] ?? 0) - (b[c] ?? 0))).toBeLessThan(0.09);
+    // No colour moves more than twice as fast as the light does, at any point of the dawn.
+    const step = 0.005;
+    for (let light = step; light <= 1; light += step) {
+      const before = skyTones(light - step, 0);
+      const now = skyTones(light, 0);
+      for (let c = 0; c < 3; c++) {
+        expect(Math.abs((now.haze[c] ?? 0) - (before.haze[c] ?? 0))).toBeLessThan(2 * step);
+        expect(Math.abs((now.zenith[c] ?? 0) - (before.zenith[c] ?? 0))).toBeLessThan(2 * step);
+      }
     }
   });
 

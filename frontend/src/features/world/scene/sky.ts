@@ -26,7 +26,7 @@ export const HAZE_LIMIT = 0.62;
 
 const NIGHT: SkyTones = { haze: [0.05, 0.1, 0.15], zenith: [0.012, 0.026, 0.055] };
 const DAY: SkyTones = { haze: [0.5, 0.65, 0.67], zenith: [0.16, 0.35, 0.5] };
-const DUSK: RGB = [0.6, 0.4, 0.3]; // the horizon while the light is neither day nor night
+const DUSK: RGB = [0.82, 0.45, 0.27]; // the horizon while the light is neither day nor night
 const HOT: RGB = [0.66, 0.58, 0.43];
 const COLD: RGB = [0.6, 0.74, 0.86];
 

@@ -416,7 +416,9 @@ function sky(uniforms: SceneUniforms): THREE.Mesh {
       void main() {
         vec3 direction = normalize(vDirection);
         float up = clamp(direction.y, 0.0, 1.0);
-        vec3 color = mix(uFog, uSky, pow(up, 0.6));
+        // The haze is a thin layer that thins out upward: no edge where it ends, and a little
+        // above the horizon the sky already has most of its own colour.
+        vec3 color = mix(uFog, uSky, 1.0 - exp(-6.0 * up));
         // Brighter toward the light, and only a little: the sky never glows. Below the horizon
         // it is the haze alone, which is what the far sea has faded into, so no seam shows.
         float toward = max(dot(direction, sunDirection(uLight)), 0.0);
