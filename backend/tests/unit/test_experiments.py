@@ -470,3 +470,28 @@ def test_the_parameter_catalogue_only_offers_what_the_engine_accepts():
     values = {p["path"]: p["value"] for p in describe_parameters(preset)}
     assert values["predation.enabled"] is True
     assert values["world.width"] == preset.world.width
+
+
+def test_the_share_of_the_marked_line_is_measured_in_every_run():
+    two_lines = {**SMALL["organisms"], "memory": {"share": 0.5}}
+    design = spec(
+        base={**SMALL, "organisms": two_lines},
+        conditions=[
+            {"label": "marker only", "overrides": {}},
+            {"label": "memory", "overrides": {"organisms.memory.slots": 3}},
+        ],
+        control="marker only",
+        seeds=[1, 2],
+        ticks=300,
+        primary_outcome="marked_share",
+    )
+    result = run_experiment(design, workers=1)
+    assert result["outcomes"]["marked_share"]["label"] == "Share of the marked line"
+    for run in result["runs"]:
+        assert run["series"]["marked_share"][0] == pytest.approx(0.5, abs=0.07)  # 30 founders
+        assert 0.0 < run["outcomes"]["marked_share"] < 1.0
+        assert run["outcomes"]["marked_share"] == run["series"]["marked_share"][-1]
+    comparison = compare_outcome(result, "marked_share")
+    assert comparison["control"] == "marker only"
+    # a world where nobody is singled out: everyone belongs to the marked line
+    assert all(run["outcomes"]["marked_share"] == 1.0 for run in run_experiment(spec(), 1)["runs"])
