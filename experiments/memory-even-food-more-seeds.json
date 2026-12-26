@@ -1,0 +1,30 @@
+{
+  "name": "Memory where food grows evenly, more seeds",
+  "question": "Asked again on twice as many worlds: does the remembering line gain on the other when food grows evenly everywhere, so that a remembered meal says nothing about the ground?",
+  "hypothesis": "Stated after the first run of this design (memory-even-food.json, seeds 621 to 632) left it open: 0.82 and 0.84 for the remembering line against 0.53 for the line that is only marked, Welch's ANOVA p = 0.107, rank-based check p = 0.044. The prediction is unchanged: the remembering line gains, by less than where food is patchy. Only the seeds are new, and there are twice as many. Also stated in advance: where a population dies out, the share is that of its last few organisms; the comparison is read with every run, as declared, and again without the runs that died out.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 80, "max_food": 80, "regen_rate": 1.2, "patchiness": 0.0 },
+    "organisms": {
+      "initial_population": 110,
+      "max_population": 900,
+      "memory": { "share": 0.5 }
+    }
+  },
+  "conditions": [
+    { "label": "marker only", "overrides": { "organisms.memory.slots": 0 } },
+    {
+      "label": "memory, no upkeep",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.0 }
+    },
+    { "label": "memory", "overrides": { "organisms.memory.slots": 4 } }
+  ],
+  "control": "marker only",
+  "seeds": [
+    701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719,
+    720, 721, 722, 723, 724
+  ],
+  "ticks": 6000,
+  "primary_outcome": "marked_share"
+}
