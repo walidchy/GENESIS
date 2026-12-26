@@ -74,6 +74,7 @@ export function SimulationPage() {
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= 1024);
   const [dockRef, dock] = useSize<HTMLDivElement>();
   const [stats, setStats] = useState<SceneStats | null>(null);
+  const [flat, setFlat] = useState(false);
 
   // A selection belongs to one timeline; ids mean something else in another world.
   const [seenSession, setSeenSession] = useState(sessionId);
@@ -192,6 +193,7 @@ export function SimulationPage() {
         insets={{ right: panelOpen && !hidden && wide ? 380 : 0, bottom: hidden ? 0 : dock.height }}
         onSelect={select}
         onPlace={place}
+        onFlat={() => setFlat(true)}
       />
 
       {hidden && (
@@ -406,8 +408,9 @@ export function SimulationPage() {
               ))}
             </dl>
             <p className="mt-3 max-w-72 text-xs leading-relaxed text-mist-400">
-              Drag to orbit, right-drag to pan, scroll to zoom, click to select. Height shows how
-              dry the ground is; it does not affect movement.
+              {flat
+                ? 'This browser has no 3D graphics, so the world is drawn as a flat map. Click an organism to select it.'
+                : 'Drag to orbit, right-drag to pan, scroll to zoom, click to select. Height shows how dry the ground is; it does not affect movement.'}
             </p>
             {stats && (
               <p className="data mt-2 text-[0.68rem] text-mist-400">

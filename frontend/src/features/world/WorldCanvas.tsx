@@ -94,6 +94,7 @@ export function WorldCanvas({
       <canvas
         ref={canvasRef}
         className={placing ? 'block cursor-crosshair' : 'block'}
+        role="img"
         aria-label="Live flat map of the simulated world"
         onClick={click}
       />

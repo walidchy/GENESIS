@@ -33,6 +33,8 @@ interface WorldViewProps {
   insets: { right: number; bottom: number };
   onSelect: (id: number | null) => void;
   onPlace: (x: number, y: number) => void;
+  /** Told once, if the flat map has to stand in for the 3D scene. */
+  onFlat?: () => void;
   ref?: React.Ref<WorldViewHandle>;
 }
 
@@ -43,24 +45,28 @@ function fixedLevel(): number | undefined {
 
 export function WorldView(props: WorldViewProps) {
   const { world, frameRef, onFrame, sessionId, mode, selected, species } = props;
-  const { senseRadius, memory, following, placing, insets, onSelect, onPlace, ref } = props;
+  const { senseRadius, memory, following, placing, insets, onSelect, onPlace, onFlat, ref } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<WorldScene | null>(null);
   const [flat, setFlat] = useState(false);
-  const callbacks = useRef({ onSelect, onPlace });
+  const callbacks = useRef({ onSelect, onPlace, onFlat });
   useEffect(() => {
-    callbacks.current = { onSelect, onPlace };
-  }, [onSelect, onPlace]);
+    callbacks.current = { onSelect, onPlace, onFlat };
+  }, [onSelect, onPlace, onFlat]);
 
   // Three.js is large, so it is loaded only when a world is actually opened.
   useEffect(() => {
     let cancelled = false;
     let created: WorldScene | null = null;
+    const fallBack = () => {
+      setFlat(true);
+      callbacks.current.onFlat?.();
+    };
     import('./scene/WorldScene')
       .then(({ WorldScene, webglAvailable }) => {
         if (cancelled || !containerRef.current) return;
         if (!webglAvailable()) {
-          setFlat(true);
+          fallBack();
           return;
         }
         created = new WorldScene(containerRef.current, {
@@ -72,7 +78,7 @@ export function WorldView(props: WorldViewProps) {
         setScene(created);
       })
       .catch(() => {
-        if (!cancelled) setFlat(true);
+        if (!cancelled) fallBack();
       });
     return () => {
       cancelled = true;
