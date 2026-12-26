@@ -12,6 +12,7 @@ from app.experiments.report import (
     PALETTE,
     band_chart,
     nice_ticks,
+    reaches_above,
     reaches_below,
     render_report,
     strip_chart,
@@ -240,6 +241,25 @@ def test_a_band_is_cut_at_zero_and_the_report_says_so() -> None:
     assert not reaches_below(series["low"], None)
 
 
+def test_a_share_is_drawn_no_higher_than_one() -> None:
+    values = {"line": [0.7, 0.9, 1.0, 1.0]}
+    summaries = {"line": _summary(0.9, 0.67, 1.13)}
+    chart = strip_chart(values, summaries, "", ceiling=1.0)
+    labels = [float(label) for label in re.findall(r'text-anchor="middle">([^<]+)</text>', chart)]
+    assert max(labels) == 1.0
+    ends = re.findall(r'x2="([0-9.]+)" y2="[0-9.]+" stroke="[^"]+" stroke-width="1.5"', chart)
+    assert float(ends[0]) == pytest.approx(760 - 24), "the interval stops where a share does"
+
+    series = {"mean": [0.5, 0.9], "low": [0.4, 0.8], "high": [0.6, 1.2]}
+    conditions = [{"label": "a", "series": {"tick": [0, 100], "marked_share": series}}]
+    band = band_chart(conditions, "marked_share", "Share", ceiling=1.0)
+    axis = re.findall(r'<text x="48" y="[0-9.]+" text-anchor="end">([0-9.]+)</text>', band)
+    assert max(float(label) for label in axis) == 1.0, "the value axis ends at one"
+    assert reaches_above(series["high"], 1.0)
+    assert not reaches_above(series["high"], None)
+    assert not reaches_above([0.6, None, 1.0], 1.0)
+
+
 def test_the_last_tick_label_ends_at_the_edge_of_the_chart() -> None:
     series = {"mean": [1.0, 2.0], "low": [0.5, 1.5], "high": [1.5, 2.5]}
     conditions = [{"label": "a", "series": {"tick": [0, 20000], "population": series}}]
@@ -256,11 +276,11 @@ def test_the_last_tick_label_ends_at_the_edge_of_the_chart() -> None:
 def test_report_notes_an_interval_that_reaches_below_zero(result: dict, page: str) -> None:
     key = result["spec"]["primary_outcome"]
     lows = [condition["outcomes"][key]["ci_low"] for condition in result["conditions"]]
-    assert ("reach below zero" in page) == any(low < 0 for low in lows)
+    assert ("cannot pass" in page) == any(low < 0 for low in lows)
 
     wide = copy.deepcopy(result)
     wide["conditions"][0]["outcomes"][key]["ci_low"] = -40.0
     wide["conditions"][0]["series"]["population"]["low"][-1] = -12.0
     noted = render_report(wide)
-    assert "reach below zero" in noted
+    assert "it can reach past a value the quantity itself cannot pass" in noted
     assert "The band is cut at zero" in noted

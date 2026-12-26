@@ -21,7 +21,12 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from app.experiments.dynamics import compare_dynamics
-from app.experiments.runner import compare_outcome, compare_survival, outcome_values
+from app.experiments.runner import (
+    AT_MOST,
+    compare_outcome,
+    compare_survival,
+    outcome_values,
+)
 
 # Categorical colours for a white page, in a fixed order (never cycled: at most 8 conditions).
 PALETTE = ("#0f8f84", "#d2622b", "#6f5ce0", "#a37a00", "#2f77c4", "#c0478d", "#3f8f2c", "#5a67b8")
@@ -177,10 +182,24 @@ def reaches_below(lows: Iterable[float | None], floor: float | None) -> bool:
     return floor is not None and any(low is not None and low < floor for low in lows)
 
 
-BELOW_FLOOR = (
-    "A confidence interval is symmetric around its mean, so with few runs it can reach below "
-    "zero where the quantity itself cannot. The chart draws it down to zero; the table keeps "
-    "the computed bound."
+def reaches_above(highs: Iterable[float | None], ceiling: float | None) -> bool:
+    """Whether an interval reaches over the highest value its quantity can take."""
+    return ceiling is not None and any(high is not None and high > ceiling for high in highs)
+
+
+def _within(value: float | None, floor: float | None, ceiling: float | None) -> float | None:
+    """A bound of an interval, brought back into the range its quantity can take."""
+    if value is None:
+        return None
+    if floor is not None:
+        value = max(value, floor)
+    return value if ceiling is None else min(value, ceiling)
+
+
+OUT_OF_RANGE = (
+    "A confidence interval is symmetric around its mean, so with few runs it can reach past a "
+    "value the quantity itself cannot pass: below zero, or above one for a share. The chart "
+    "draws it only as far as the quantity can go; the table keeps the computed bounds."
 )
 
 
@@ -189,23 +208,24 @@ def strip_chart(
     summaries: dict[str, dict],
     unit: str,
     floor: float | None = 0.0,
+    ceiling: float | None = None,
 ) -> str:
     """One row per condition: every run as a dot, the mean as a bar, its interval as a line.
 
-    ``floor`` is the lowest value the quantity can take. Every outcome the runner records is a
-    count, a share, a duration or a positive trait, so the default is zero: an interval is
-    drawn only over values that can occur. ``None`` draws it as computed. O(runs).
+    ``floor`` and ``ceiling`` are the lowest and highest values the quantity can take. Every
+    outcome the runner records is a count, a share, a duration or a positive trait, so the
+    floor defaults to zero; a share also has a ceiling of one. An interval is drawn only over
+    values that can occur. ``None`` leaves that side as computed. O(runs).
     """
     labels = list(values)
     left, right, top, row = 190, 24, 12, 44
     height = top + row * len(labels) + 34
 
-    def bound(label: str) -> float:
-        low = summaries[label]["ci_low"]
-        return low if floor is None else max(low, floor)
+    def bound(label: str, side: str) -> float:
+        return _within(summaries[label][side], floor, ceiling)
 
-    lows = [min([*values[label], bound(label)]) for label in labels]
-    highs = [max([*values[label], summaries[label]["ci_high"]]) for label in labels]
+    lows = [min([*values[label], bound(label, "ci_low")]) for label in labels]
+    highs = [max([*values[label], bound(label, "ci_high")]) for label in labels]
     ticks = nice_ticks(min(lows), max(highs))
     lo, hi = ticks[0], ticks[-1]
 
@@ -240,8 +260,8 @@ def strip_chart(
                 f"<title>{_e(label)}: {_num(value)}</title></circle>"
             )
         parts.append(
-            f'<line x1="{x(bound(label)):.1f}" y1="{middle - 15}" '
-            f'x2="{x(summary["ci_high"]):.1f}" y2="{middle - 15}" stroke="{INK}" '
+            f'<line x1="{x(bound(label, "ci_low")):.1f}" y1="{middle - 15}" '
+            f'x2="{x(bound(label, "ci_high")):.1f}" y2="{middle - 15}" stroke="{INK}" '
             f'stroke-width="1.5"/><line x1="{x(summary["mean"]):.1f}" y1="{middle - 20}" '
             f'x2="{x(summary["mean"]):.1f}" y2="{middle - 10}" stroke="{INK}" stroke-width="2.5"/>'
         )
@@ -261,26 +281,30 @@ def _segments(xs: Sequence[float], ys: Sequence[float | None]) -> list[list[tupl
     return [run for run in runs if run]
 
 
-def band_chart(conditions: list[dict], name: str, label: str, floor: float | None = 0.0) -> str:
+def band_chart(
+    conditions: list[dict],
+    name: str,
+    label: str,
+    floor: float | None = 0.0,
+    ceiling: float | None = None,
+) -> str:
     """Mean of one quantity over time per condition, with the interval of the mean as a band.
 
-    ``floor`` is the lowest value the quantity can take (see :func:`strip_chart`): the band is
-    cut there. O(conditions x samples).
+    ``floor`` and ``ceiling`` are the lowest and highest values the quantity can take (see
+    :func:`strip_chart`): the band is cut there. O(conditions x samples).
     """
     left, right, top, bottom, height = 56, 16, 12, 34, 280
     ticks_x = conditions[0]["series"]["tick"]
 
-    def floored(series: dict) -> list[float | None]:
-        if floor is None:
-            return series["low"]
-        return [None if low is None else max(low, floor) for low in series["low"]]
+    def edge(series: dict, side: str) -> list[float | None]:
+        return [_within(value, floor, ceiling) for value in series[side]]
 
     present = [
         value
         for condition in conditions
         for values in (
-            floored(condition["series"][name]),
-            condition["series"][name]["high"],
+            edge(condition["series"][name], "low"),
+            edge(condition["series"][name], "high"),
             condition["series"][name]["mean"],
         )
         for value in values
@@ -316,8 +340,8 @@ def band_chart(conditions: list[dict], name: str, label: str, floor: float | Non
     for index, condition in enumerate(conditions):
         series = condition["series"][name]
         colour = PALETTE[index]
-        low_runs = _segments(ticks_x, floored(series))
-        high_runs = _segments(ticks_x, series["high"])
+        low_runs = _segments(ticks_x, edge(series, "low"))
+        high_runs = _segments(ticks_x, edge(series, "high"))
         for lower, upper in zip(low_runs, high_runs, strict=True):
             outline = [f"{x(px):.1f},{y(py):.1f}" for px, py in upper]
             outline += [f"{x(px):.1f},{y(py):.1f}" for px, py in reversed(lower)]
@@ -438,12 +462,16 @@ def _primary(result: dict, analysis: dict | None) -> str:
         for i, c in enumerate(result["conditions"])
     ]
     head = ["Condition", "Runs", "Mean", "95% interval of the mean", "SD", "Median", "Range"]
-    cut = reaches_below((summary["ci_low"] for summary in summaries.values()), 0.0)
+    ceiling = AT_MOST.get(key)
+    cut = reaches_below(
+        (summary["ci_low"] for summary in summaries.values()), 0.0
+    ) or reaches_above((summary["ci_high"] for summary in summaries.values()), ceiling)
+    chart = strip_chart(values, summaries, outcome["unit"], ceiling=ceiling)
     out = [
         f"<h2>Result: {_e(outcome['label'].lower())}</h2>",
-        f"<figure>{strip_chart(values, summaries, outcome['unit'])}<figcaption>Each dot is one "
+        f"<figure>{chart}<figcaption>Each dot is one "
         "run. The bar marks the mean and the line its 95% confidence interval."
-        f"{' ' + BELOW_FLOOR if cut else ''}</figcaption></figure>",
+        f"{' ' + OUT_OF_RANGE if cut else ''}</figcaption></figure>",
         _table([*head, "Extinct runs"], rows, numeric=range(1, 8)),
     ]
     if analysis is None:

@@ -37,6 +37,9 @@ from app.version import ENGINE_VERSION
 SERIES = ("population", "hunters", "food", "mean_pairwise_distance", "marked_share", *KEY_TRAITS)
 # Quantities that describe organisms: they have no value when nobody is alive.
 OF_THE_LIVING = frozenset({"mean_pairwise_distance", "marked_share", *KEY_TRAITS})
+# Quantities with a ceiling, by the name they have as an outcome and as a series: a share
+# cannot pass one. Nothing the runner records can fall below zero.
+AT_MOST: dict[str, float] = {"marked_share": 1.0}
 # 2: a world is simulated to its last tick even after its population died out. Before, the run
 #    stopped there and the rest of its series was filled with zeros.
 RESULT_VERSION = 2
