@@ -19,7 +19,7 @@ import { OrganismPanel } from './panels/OrganismPanel';
 import { SpeciesPanel } from './panels/SpeciesPanel';
 import { TimelineDock } from './panels/TimelineDock';
 import { VitalsPanel } from './panels/VitalsPanel';
-import { RAMPS, type ColorMode } from './scene/colors';
+import { NO_MEMORY_COLOR, RAMPS, type ColorMode } from './scene/colors';
 import type { SceneStats } from './scene/WorldScene';
 import { useSimulation } from './useSimulation';
 import { WorldView, type WorldViewHandle } from './WorldView';
@@ -37,15 +37,20 @@ const MODES: [ColorMode, string][] = [
   ['health', 'Health'],
   ['generation', 'Generation'],
 ];
-const SHORTCUTS: [string, string][] = [
-  ['Space', 'play or pause'],
-  ['.', 'one step'],
-  ['1–5', 'colour by'],
-  ['F', 'follow the selected organism'],
-  ['R', 'reset the camera'],
-  ['H', 'hide the instruments'],
-  ['Esc', 'cancel or deselect'],
-];
+/** Offered only in a world where organisms have memory. */
+const MEMORY_MODE: [ColorMode, string] = ['memory', 'Memory'];
+
+function shortcuts(modes: number): [string, string][] {
+  return [
+    ['Space', 'play or pause'],
+    ['.', 'one step'],
+    [`1–${modes}`, 'colour by'],
+    ['F', 'follow the selected organism'],
+    ['R', 'reset the camera'],
+    ['H', 'hide the instruments'],
+    ['Esc', 'cancel or deselect'],
+  ];
+}
 
 const TOOL_BUTTON =
   'grid size-9 place-items-center rounded-lg text-mist-200 transition-colors hover:bg-abyss-600/80 hover:text-lumen-200';
@@ -110,6 +115,11 @@ export function SimulationPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const remembering = sim.world?.memory ?? null;
+  const modes = remembering ? [...MODES, MEMORY_MODE] : MODES;
+  // A world without memory has nothing to colour by it.
+  const colourBy: ColorMode = mode === 'memory' && !remembering ? 'species' : mode;
+
   const status = live?.status ?? summary?.status ?? 'paused';
   const running = status === 'running';
   const extinct = status === 'stopped' && (live?.metrics.population ?? 0) === 0 && live !== null;
@@ -126,7 +136,7 @@ export function SimulationPage() {
         if (running) sim.pause();
         else sim.play();
       } else if (event.key === '.' && !running) sim.step();
-      else if (digit >= 1 && digit <= MODES.length) setMode(MODES[digit - 1]?.[0] ?? 'species');
+      else if (digit >= 1 && digit <= modes.length) setMode(modes[digit - 1]?.[0] ?? 'species');
       else if (event.key === 'r' || event.key === 'R') viewRef.current?.resetView();
       else if ((event.key === 'f' || event.key === 'F') && selected !== null)
         setFollowing((on) => !on);
@@ -146,7 +156,7 @@ export function SimulationPage() {
   const question = presets.find((p) => p.slug === preset)?.question;
   const sight = report?.genes?.find((gene) => gene.name === 'sensor_range')?.value ?? 0;
   const wide = window.innerWidth >= 900;
-  const ramp = mode === 'species' ? null : RAMPS[mode];
+  const ramp = colourBy === 'species' ? null : RAMPS[colourBy];
   const climate = live?.climate;
 
   return (
@@ -157,10 +167,11 @@ export function SimulationPage() {
         frameRef={sim.frameRef}
         onFrame={sim.onFrame}
         sessionId={sessionId}
-        mode={mode}
+        mode={colourBy}
         selected={selected}
         species={species}
         senseRadius={report?.body ? sight : 0}
+        memory={report?.body ? (report.memory ?? null) : null}
         following={following}
         placing={placing?.spec.radius ?? null}
         insets={{ right: panelOpen && !hidden && wide ? 380 : 0, bottom: hidden ? 0 : dock.height }}
@@ -354,7 +365,7 @@ export function SimulationPage() {
         {help && (
           <div className="panel pointer-events-auto w-fit px-4 py-3">
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 text-xs text-mist-200">
-              {SHORTCUTS.map(([key, meaning]) => (
+              {shortcuts(modes.length).map(([key, meaning]) => (
                 <div key={key} className="contents">
                   <dt>
                     <Kbd>{key}</Kbd>
@@ -407,11 +418,11 @@ export function SimulationPage() {
               <label className="flex items-center justify-between gap-2 text-mist-300">
                 Colour
                 <select
-                  value={mode}
+                  value={colourBy}
                   onChange={(event) => setMode(event.target.value as ColorMode)}
                   className="h-7 rounded border border-abyss-500 bg-abyss-800 px-1 text-mist-100"
                 >
-                  {MODES.map(([key, label]) => (
+                  {modes.map(([key, label]) => (
                     <option key={key} value={key}>
                       {label}
                     </option>
@@ -428,6 +439,16 @@ export function SimulationPage() {
                     <span>{ramp.low}</span>
                     <span>{ramp.high}</span>
                   </div>
+                  {colourBy === 'memory' && remembering && remembering.share < 1 && (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-[0.68rem] leading-snug text-mist-300">
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ background: NO_MEMORY_COLOR }}
+                      />
+                      line founded without memory
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="mt-1.5 text-[0.68rem] leading-snug text-mist-400">
@@ -470,7 +491,12 @@ export function SimulationPage() {
                 className="min-h-0 flex-1 overflow-y-auto"
               >
                 {tab === 'vitals' && (
-                  <VitalsPanel live={live} timeline={sim.timeline} tree={tree} />
+                  <VitalsPanel
+                    live={live}
+                    timeline={sim.timeline}
+                    tree={tree}
+                    memory={remembering}
+                  />
                 )}
                 {tab === 'species' && (
                   <SpeciesPanel tree={tree} highlighted={species} onHighlight={setSpecies} />

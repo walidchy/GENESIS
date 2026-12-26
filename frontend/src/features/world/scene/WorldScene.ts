@@ -11,11 +11,12 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-import type { Frame, WorldSummary } from '../../../types/api';
+import type { Frame, MemoryPlace, WorldSummary } from '../../../types/api';
 import { colorizer, type ColorMode } from './colors';
 import { Creatures, type Highlight } from './creatures';
 import { buildEnvironment, createUniforms, disposeTree } from './environment';
 import { buildField, surfaceAt, type TerrainField } from './field';
+import { MemoryMarks } from './memoryMarks';
 import { MotionBuffer } from './motion';
 import { Plants, Shockwaves, Sparks } from './particles';
 
@@ -87,6 +88,7 @@ export class WorldScene {
   private readonly marker = circle('#f2f7fb', 0.95);
   private readonly senseRing = circle('#8ff7ea', 0.4);
   private readonly placeRing = circle('#ffb15e', 0.95);
+  private readonly memoryMarks = new MemoryMarks();
   private readonly trail: THREE.Line;
   private readonly resizer: ResizeObserver;
   private plants: Plants | null = null;
@@ -96,6 +98,7 @@ export class WorldScene {
   private mode: ColorMode = 'species';
   private highlight: Highlight = { selected: null, species: null };
   private senseRadius = 0;
+  private remembered: { places: readonly MemoryPlace[]; radius: number } | null = null;
   private following = false;
   private placing: number | null = null;
   private insets = { right: 0, bottom: 0 };
@@ -166,6 +169,7 @@ export class WorldScene {
       this.marker,
       this.senseRing,
       this.placeRing,
+      this.memoryMarks.group,
       this.trail,
     );
 
@@ -202,6 +206,7 @@ export class WorldScene {
     const size = Math.max(world.width, world.height);
     this.uniforms.uFogRange.value.set(size * 1.6, size * 4.2);
     this.controls.minDistance = 26;
+    this.placeMemory();
     if (first) this.resetView(true);
   }
 
@@ -246,6 +251,12 @@ export class WorldScene {
   /** Radius within which the selected organism really senses right now (0 hides the ring). */
   setSenseRadius(radius: number): void {
     this.senseRadius = radius;
+  }
+
+  /** The places the selected organism remembers, each `radius` wide; null draws none. */
+  setMemory(places: readonly MemoryPlace[] | null, radius: number): void {
+    this.remembered = places ? { places, radius } : null;
+    this.placeMemory();
   }
 
   setFollowing(following: boolean): void {
@@ -358,7 +369,16 @@ export class WorldScene {
   }
 
   private dress(frame: Frame): void {
-    this.creatures.dress(frame, colorizer(this.mode, frame), this.highlight);
+    const slots = this.world?.memory?.slots ?? 0;
+    this.creatures.dress(frame, colorizer(this.mode, frame, slots), this.highlight);
+  }
+
+  private placeMemory(): void {
+    const { world, field, remembered } = this;
+    if (world && field && remembered) {
+      this.memoryMarks.show(remembered.places, remembered.radius, world, field);
+    } else this.memoryMarks.hide();
+    this.busyUntil = performance.now() + 200;
   }
 
   private resize(): void {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,9 +47,20 @@ const TIMELINE = {
   events: [],
 };
 
+/** The sockets the page opened, newest last, so a test can speak as the engine. */
+const sockets: MockSocket[] = [];
+
 class MockSocket {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  constructor() {
+    sockets.push(this);
+  }
   close() {}
+}
+
+function engineSays(message: object) {
+  const socket = sockets[sockets.length - 1];
+  act(() => socket?.onmessage?.({ data: JSON.stringify(message) } as MessageEvent<string>));
 }
 
 function renderPage() {
@@ -62,6 +73,7 @@ function renderPage() {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  sockets.length = 0;
 });
 
 describe('SimulationPage', () => {
@@ -100,6 +112,52 @@ describe('SimulationPage', () => {
     renderPage();
     expect(await screen.findByText('Which ways of life persist?')).toBeInTheDocument();
     expect(await screen.findByRole('option', { name: 'Living planet' })).toBeInTheDocument();
+  });
+
+  it('offers the memory colouring and the memory figures only in a world with memory', async () => {
+    vi.stubGlobal('WebSocket', MockSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        const url = String(input);
+        const body = (() => {
+          if (url.endsWith('/presets')) return PRESETS;
+          if (url.includes('/timeline')) return TIMELINE;
+          if (url.endsWith('/species')) return { tick: 0, total: 0, living: 0, species: [] };
+          return SUMMARY;
+        })();
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }),
+    );
+    renderPage();
+    await screen.findByText('Which ways of life persist?');
+    const colour = screen.getByRole('combobox', { name: 'Colour' });
+
+    engineSays({ type: 'world', data: { ...WORLD, memory: null } });
+    expect(within(colour).queryByRole('option', { name: 'Memory' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Places held')).not.toBeInTheDocument();
+
+    engineSays({ type: 'world', data: { ...WORLD, memory: { slots: 4, radius: 30, share: 0.5 } } });
+    expect(within(colour).getByRole('option', { name: 'Memory' })).toBeInTheDocument();
+    expect(screen.getByText('Places held')).toBeInTheDocument();
+    expect(screen.getByText('Remembering line')).toBeInTheDocument();
+    fireEvent.change(colour, { target: { value: 'memory' } });
+    expect(screen.getByText('line founded without memory')).toBeInTheDocument();
+
+    // Every founder remembers: there is no second line to tell apart or to follow.
+    engineSays({ type: 'world', data: { ...WORLD, memory: { slots: 4, radius: 30, share: 1 } } });
+    expect(screen.queryByText('line founded without memory')).not.toBeInTheDocument();
+    expect(screen.queryByText('Remembering line')).not.toBeInTheDocument();
+    expect(screen.getByText('Places held')).toBeInTheDocument();
+
+    // Back in a world without memory the colouring falls back to species.
+    engineSays({ type: 'world', data: { ...WORLD, memory: null } });
+    expect(colour).toHaveValue('species');
   });
 
   it('offers every instrument of the laboratory by name', async () => {

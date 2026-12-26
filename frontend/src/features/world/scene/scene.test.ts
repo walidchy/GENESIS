@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Frame, WorldSummary } from '../../../types/api';
-import { colorizer, RAMPS, rampRgb, speciesColor } from './colors';
+import type { Frame, MemoryPlace, WorldSummary } from '../../../types/api';
+import { colorizer, NO_MEMORY_COLOR, RAMPS, rampRgb, speciesColor } from './colors';
 import { buildField, heightAt, hexToRgb, reliefToHeight, surfaceAt, WATER_LEVEL } from './field';
+import { markSegments, MemoryMarks } from './memoryMarks';
 import { lerpAngle, MotionBuffer } from './motion';
 
 function world(relief: number[][], biomes?: number[][]): WorldSummary {
@@ -126,5 +127,97 @@ describe('colour modes', () => {
     expect(colorizer('energy', f)(1)).toEqual(hexToRgb('#8ff7ea'));
     expect(colorizer('generation', f)(0)).toEqual(hexToRgb('#4a3fa8'));
     expect(colorizer('species', f)(1)).toEqual(hexToRgb(speciesColor(1)));
+  });
+
+  it('colours by the places an organism holds, out of the slots it has', () => {
+    const f = frame(1, { id: [1, 2, 3, 4], memory: [-1, 0, 2, 4] });
+    const colour = colorizer('memory', f, 4);
+    const [none, half, all] = RAMPS.memory.stops.map(hexToRgb);
+    expect(colour(1)).toEqual(none);
+    expect(colour(2)).toEqual(half);
+    expect(colour(3)).toEqual(all);
+    // An organism that cannot remember is not on the ramp: it is not "none yet".
+    expect(colour(0)).toEqual(hexToRgb(NO_MEMORY_COLOR));
+    expect(RAMPS.memory.stops).not.toContain(NO_MEMORY_COLOR);
+  });
+
+  it('shows nobody as remembering when the frame says nothing about memory', () => {
+    const f = frame(1, { id: [1] });
+    expect(colorizer('memory', f)(0)).toEqual(hexToRgb(NO_MEMORY_COLOR));
+  });
+});
+
+describe('marks of remembered places', () => {
+  const place = (overrides: Partial<MemoryPlace>): MemoryPlace => ({
+    slot: 0,
+    kind: 'food',
+    x: 0,
+    y: 0,
+    strength: 1,
+    formed: 0,
+    age: 0,
+    dx: 0,
+    dy: 0,
+    distance: 0,
+    ...overrides,
+  });
+
+  it('gives the two kinds different shapes inside the same ring', () => {
+    const food = markSegments('food');
+    const danger = markSegments('danger');
+    for (const flat of [food, danger]) {
+      for (let i = 0; i < flat.length; i += 2) {
+        expect(Math.hypot(flat[i] ?? 0, flat[i + 1] ?? 0)).toBeLessThanOrEqual(1 + 1e-9);
+      }
+    }
+    // 64 segments of ring each; then a ring of 24 inside for food, two strokes for danger.
+    expect(food.length).toBe((64 + 24) * 4);
+    expect(danger.length).toBe(64 * 4 + 2 * 4);
+    expect(danger.slice(-8)).toEqual([-0.45, -0.45, 0.45, 0.45, -0.45, 0.45, 0.45, -0.45]);
+  });
+
+  it('puts each mark where the place is, as wide as a place, fainter as it fades', () => {
+    const flat = world(Array.from({ length: 10 }, () => new Array(10).fill(0.5)));
+    const field = buildField(flat, 32);
+    const marks = new MemoryMarks();
+    expect(marks.shown).toEqual({ food: 0, danger: 0 });
+    marks.show(
+      [
+        place({ x: 30, y: 50 }),
+        place({ slot: 1, kind: 'danger', x: 150, y: 20, strength: 0.2 }),
+        place({ slot: 2, x: 90, y: 90, strength: 0.6 }),
+      ],
+      30,
+      flat,
+      field,
+    );
+    expect(marks.shown).toEqual({ food: 2, danger: 1 });
+    const drawn = marks.group.children.filter((mark) => mark.visible);
+    const at = drawn.map((mark) => [mark.position.x, mark.position.z, mark.scale.x]);
+    // World (x, y) maps to scene (x - W/2, y - H/2); the world here is 200 by 200.
+    expect(at).toEqual([
+      [-70, -50, 30],
+      [-10, -10, 30],
+      [50, -80, 30],
+    ]);
+    const opacity = drawn.map(
+      (mark) => (mark as unknown as { material: { opacity: number } }).material.opacity,
+    );
+    expect(opacity[0]).toBeCloseTo(0.9);
+    expect(opacity[1]).toBeCloseTo(0.64);
+    expect(opacity[2]).toBeCloseTo(0.38);
+
+    marks.show([place({ kind: 'danger', x: 10, y: 10 })], 30, flat, field);
+    expect(marks.shown).toEqual({ food: 0, danger: 1 });
+    marks.hide();
+    expect(marks.shown).toEqual({ food: 0, danger: 0 });
+  });
+
+  it('never draws more places than an organism can hold', () => {
+    const flat = world(Array.from({ length: 4 }, () => new Array(4).fill(0.5)));
+    const many = Array.from({ length: 12 }, (_, slot) => place({ slot, x: slot, y: slot }));
+    const marks = new MemoryMarks();
+    marks.show(many, 30, flat, buildField(flat, 32));
+    expect(marks.shown).toEqual({ food: 8, danger: 0 });
   });
 });

@@ -1,7 +1,7 @@
 /** The state of the whole world: key numbers, evolving traits, causes of death, field notes. */
 import { TimeChart } from '../../../components/charts/TimeChart';
 import { Stat } from '../../../components/ui/Panel';
-import type { SpeciesTree, TimelineData } from '../../../types/api';
+import type { SpeciesTree, TimelineData, WorldSummary } from '../../../types/api';
 import { GRAZER_COLOR } from '../chartColors';
 import { fieldNotes, type NoteTone } from '../notes';
 import type { LiveState } from '../useSimulation';
@@ -33,12 +33,16 @@ export function VitalsPanel({
   live,
   timeline,
   tree,
+  memory = null,
 }: {
   live: LiveState | null;
   timeline: TimelineData | null;
   tree: SpeciesTree | null;
+  /** How memory is set up in this world; null where nobody remembers anything. */
+  memory?: WorldSummary['memory'];
 }) {
   const metrics = live?.metrics;
+  const shares = timeline?.series.marked_share ?? [];
   const deaths = metrics?.deaths ?? 0;
   const notes = fieldNotes(timeline, tree?.species ?? []);
   return (
@@ -62,6 +66,59 @@ export function VitalsPanel({
           hint="Mean genetic distance between sampled pairs"
         />
       </div>
+
+      {memory && (
+        <section className="border-t border-abyss-600/60 px-4 py-3">
+          <h3 className="eyebrow">Memory</h3>
+          <div className="mt-2 grid grid-cols-2 gap-x-3">
+            <Stat
+              label="Places held"
+              value={(metrics?.memories ?? 0).toFixed(2)}
+              hint={`Mean number of places an organism remembers, over the whole population. One organism can hold ${memory.slots}.`}
+            />
+            {memory.share < 1 && (
+              <Stat
+                label="Remembering line"
+                value={`${Math.round((metrics?.marked_share ?? 0) * 100)}%`}
+                hint="Share of the living whose line was founded with memory. The others store nothing and pay no upkeep."
+              />
+            )}
+          </div>
+          {memory.share < 1 && (
+            <figure className="mt-3">
+              <figcaption className="text-xs text-mist-300">
+                Share of the living in the remembering line
+              </figcaption>
+              <TimeChart
+                className="h-24"
+                ceiling={1}
+                label="Share of the living in the remembering line over time"
+                series={
+                  timeline
+                    ? [
+                        {
+                          key: 'start',
+                          label: 'At the start',
+                          color: '#a9b8c8',
+                          reference: true,
+                          ticks: timeline.series.tick,
+                          values: shares.map(() => shares[0] ?? 0),
+                        },
+                        {
+                          key: 'marked_share',
+                          label: 'Remembering line',
+                          color: GRAZER_COLOR,
+                          ticks: timeline.series.tick,
+                          values: shares,
+                        },
+                      ]
+                    : []
+                }
+              />
+            </figure>
+          )}
+        </section>
+      )}
 
       <section className="border-t border-abyss-600/60 px-4 py-3">
         <h3 className="eyebrow">Mean traits of the living</h3>
