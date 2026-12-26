@@ -81,6 +81,8 @@ def _describe_living(engine: Engine, row: int, result: dict) -> None:
     result["body"] = {
         "x": round(float(pop.x[row]), 1),
         "y": round(float(pop.y[row]), 1),
+        # Direction it faces, in radians from the +x axis towards +y.
+        "heading": round(float(pop.heading[row]), 3),
         "speed": round(float(pop.speed[row]), 2),
         "energy": round(float(pop.energy[row]), 2),
         "capacity": round(capacity, 2),
