@@ -11,10 +11,15 @@ over the population:
 5. **metabolize** — pay maintenance, movement, thermal and eat-attempt energy; take damage; heal
 6. **hunt**       — hunters in contact with a grazer strike it (only when predation is enabled)
 7. **feed**       — organisms touching food eat it (one pellet per eater, one eater per pellet)
-8. **reproduce**  — eligible organisms produce mutated offspring
-9. **die**        — remove the killed, starved, fatally damaged and old, recording the cause
-10. **advance**   — age organisms, tick down digestion and reproduction timers
-11. **regrow**    — the food field regenerates
+8. **observe**    — a learning controller is told what each action led to (others ignore it)
+9. **reproduce**  — eligible organisms produce mutated offspring
+10. **die**       — remove the killed, starved, fatally damaged and old, recording the cause
+11. **advance**   — age organisms, tick down digestion and reproduction timers
+12. **regrow**    — the food field regenerates
+
+Every ``species.interval`` ticks the population is clustered into simulated species, and every
+``metrics.sample_interval`` ticks a metrics record is appended to the history. Neither changes
+what the organisms do.
 
 Determinism: the same config and seed give byte-identical state, because every random draw
 comes from a named stream and the phases run in this fixed order. Nothing is scripted to look
