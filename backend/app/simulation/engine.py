@@ -11,11 +11,13 @@ over the population:
 5. **metabolize** — pay maintenance, movement, thermal and eat-attempt energy; take damage; heal
 6. **hunt**       — hunters in contact with a grazer strike it (only when predation is enabled)
 7. **feed**       — organisms touching food eat it (one pellet per eater, one eater per pellet)
-8. **observe**    — a learning controller is told what each action led to (others ignore it)
-9. **reproduce**  — eligible organisms produce mutated offspring
-10. **die**       — remove the killed, starved, fatally damaged and old, recording the cause
-11. **advance**   — age organisms, tick down digestion and reproduction timers
-12. **regrow**    — the food field regenerates
+8. **remember**   — memories fade; where an organism ate or lost health becomes a memory
+                    (only in a world whose organisms have memory)
+9. **observe**    — a learning controller is told what each action led to (others ignore it)
+10. **reproduce** — eligible organisms produce mutated offspring
+11. **die**       — remove the killed, starved, fatally damaged and old, recording the cause
+12. **advance**   — age organisms, tick down digestion and reproduction timers
+13. **regrow**    — the food field regenerates
 
 Every ``species.interval`` ticks the population is clustered into simulated species, and every
 ``metrics.sample_interval`` ticks a metrics record is appended to the history. Neither changes
@@ -51,6 +53,7 @@ from app.evolution.reproduction import reproduce
 from app.evolution.species import SpeciesTracker
 from app.genetics.genome import found as found_genes
 from app.neural.network import init_weights
+from app.organisms import memory
 from app.organisms.controllers import EAT, THROTTLE, TURN, make_controller, neural_architecture
 from app.organisms.physiology import (
     degrees_outside_band,
@@ -109,6 +112,11 @@ class Engine:
         self.climate: Climate = climate_at(0, config.climate)
         self.population = self._found_population()
         self.controller.prepare(self.population)
+        self.remembers = config.organisms.memory.slots > 0  # does anyone here have memory
+        if self.remembers:
+            self.population.acquired["memory"] = memory.blank(
+                len(self.population), config.organisms.memory.slots
+            )
         self.species = SpeciesTracker(config.species)
         self.species.update(self.population, 0)
         self.lineage = LineageRegistry()
@@ -254,6 +262,18 @@ class Engine:
             hunters = hunter_mask(pop, self.config.predation)
 
             senses = sense(pop, food, others, temperature, capacity, hunters, self.climate.vision)
+            if self.remembers:
+                recalled = memory.senses(
+                    pop.acquired["memory"],
+                    pop.x,
+                    pop.y,
+                    pop.heading,
+                    pop.phenotype["sensor_range"],
+                    self.config.organisms.memory.radius,
+                    self.geometry,
+                )
+                recalled[~self._marked(pop)] = 0.0  # the other line has nothing to recall
+                senses = np.hstack([senses, recalled])
             action = self.controller.decide(pop, senses, self.streams["controllers"])
             self.last_ids, self.last_senses, self.last_action = pop.id, senses, action
             energy_before, health_before = pop.energy.copy(), pop.health.copy()
@@ -271,7 +291,9 @@ class Engine:
             )
             self._killed_ids = pop.id[killed]
             pop.health[killed] = 0.0
-            self._feed(pop, action, capacity, food)
+            fed = self._feed(pop, action, capacity, food)
+            if self.remembers:
+                self._remember(pop, senses, fed, health_before)
             # A learner is told what its action led to before anyone reproduces: the energy a
             # parent gives to its child is an investment, not a loss to be avoided.
             self.controller.observe(pop, energy_before, health_before, capacity)
@@ -337,6 +359,9 @@ class Engine:
         cost = cost + movement_cost(p["size"], pop.speed, cfg) + thermal_cost(over, cfg)
         cost = cost + np.where(action[:, EAT] > 0.5, cfg.eat_attempt_cost, 0.0)
         cost = cost + self.controller.upkeep
+        remembering = self.config.organisms.memory
+        if remembering.slots:  # paid per slot, used or not, by those who have memory
+            cost = cost + remembering.upkeep * remembering.slots * self._marked(pop)
         pop.energy = pop.energy - cost
         damage = environmental_damage(over, hazard, cfg)
         pop.health = np.clip(pop.health - damage, 0.0, 1.0)
@@ -346,17 +371,19 @@ class Engine:
 
     def _feed(
         self, pop: Population, action: FloatArray, capacity: FloatArray, food: NeighbourIndex
-    ) -> None:
+    ) -> NDArray[np.int64]:
+        """Resolve who eats which pellet. Returns the rows of the organisms that ate."""
+        nobody = np.empty(0, dtype=np.int64)
         wants = (action[:, EAT] > 0.5) & (pop.handling <= 0.0) & (pop.health > 0.0)
         if not wants.any() or self.food.count == 0:
-            return
+            return nobody
         # Each hungry organism targets its nearest pellet; each pellet feeds its nearest organism.
         hungry = np.flatnonzero(wants)
         reach = pop.radius[hungry] + self.config.resources.food_radius
         near = food.nearest(pop.x[hungry], pop.y[hungry], reach)
         touching = near.found
         if not touching.any():
-            return
+            return nobody
         eater, pellet = hungry[touching], near.index[touching]
         jitter = self.streams["conflicts"].random(pellet.size) * 1e-6
         winner = first_per_query(pellet, near.dist[touching] + jitter, self.food.count)
@@ -369,6 +396,40 @@ class Engine:
         efficiency = pop.phenotype["metabolic_efficiency"][fed]
         pop.handling[fed] = self.config.organisms.metabolism.handling_time * (1.0 + efficiency)
         self.food.remove(np.unique(pellets))
+        return fed
+
+    def _marked(self, pop: Population) -> NDArray[np.bool_]:
+        """Who belongs to the marked line: everyone, unless ``memory.share`` is below 1."""
+        return memory.marked(pop.lineage, self.config.organisms.memory.share)
+
+    def _remember(
+        self,
+        pop: Population,
+        senses: FloatArray,
+        fed: NDArray[np.int64],
+        health_before: FloatArray,
+    ) -> None:
+        """Let memories fade, then store what this tick taught: a meal, or a loss of health.
+
+        The order matters only within a tick: giving up and fading come first, so what was
+        just experienced ends the tick at full strength.
+        """
+        cfg, store = self.config.organisms.memory, pop.acquired["memory"]
+        has = self._marked(pop)
+        fed = fed[has[fed]]
+        saw_no_food = senses[:, 2] <= 0.0
+        memory.give_up(
+            store, pop.x, pop.y, saw_no_food, cfg.radius, cfg.disappointment, self.geometry
+        )
+        memory.fade(store, cfg.decay, cfg.forget_below)
+        tick = self.tick + 1
+        memory.record(
+            store, fed, pop.x[fed], pop.y[fed], memory.FOOD, tick, cfg.radius, self.geometry
+        )
+        hurt = np.flatnonzero((pop.health < health_before) & has)
+        memory.record(
+            store, hurt, pop.x[hurt], pop.y[hurt], memory.DANGER, tick, cfg.radius, self.geometry
+        )
 
     def _die(self, pop: Population) -> None:
         lifespan = pop.phenotype["lifespan"]
@@ -414,6 +475,17 @@ class Engine:
         record["immigrants"] = self.immigrated_total
         record["species"] = len(self.species.living)
         record["hunters"] = int(hunter_mask(self.population, self.config.predation).sum())
+        # Mean number of places an organism remembers; 0 in a world without memory.
+        held = self.population.acquired.get("memory")
+        record["memories"] = (
+            float((held[:, :, memory.KIND] != memory.EMPTY).sum(axis=1).mean())
+            if held is not None and len(self.population)
+            else 0.0
+        )
+        # Share of the living that belong to the marked line (1 when every founder is marked).
+        record["marked_share"] = (
+            float(self._marked(self.population).mean()) if len(self.population) else 0.0
+        )
         self.history.append(record)
 
     @property

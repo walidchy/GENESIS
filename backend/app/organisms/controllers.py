@@ -20,7 +20,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from app.neural.network import Architecture, forward
-from app.organisms.sensors import SENSOR_COUNT
+from app.organisms.sensors import SENSOR_COUNT, sensor_names
 from app.simulation.config import SimulationConfig
 
 FloatArray = NDArray[np.float64]
@@ -71,9 +71,16 @@ class RuleController(Controller):
 
     Fleeing overrides everything. A hunter chases while its energy is below
     :data:`SATIETY`; a sated one ignores prey, so hunting pressure follows hunger.
+
+    In a world with memory the forager has two more rules, both for when no food is in sight:
+    it heads for the strongest food place it remembers, and it turns away from a remembered
+    danger that lies close ahead. At a remembered place it wanders as usual, which keeps it
+    searching there until the memory fades. These rules are programmed, like the rest of this
+    controller; whether they pay for the upkeep of memory is for an experiment to say.
     """
 
     SATIETY = 0.8  # energy fraction above which a hunter stops chasing
+    WARY = 0.5  # proximity from which a remembered danger ahead is steered away from
 
     kind = "rule"
 
@@ -89,6 +96,17 @@ class RuleController(Controller):
         # Push forward when exploring; ease off as the pellet gets close.
         action[:, THROTTLE] = np.where(has_food, np.clip(1.0 - 0.6 * proximity, 0.3, 1.0), 0.85)
         action[:, EAT] = (proximity > 0.55).astype(np.float64)
+
+        if sensors.shape[1] > SENSOR_COUNT:  # this world's organisms remember places
+            m_sin, m_cos, m_strength = (sensors[:, SENSOR_COUNT + i] for i in range(3))
+            # A bearing is given only for a place the organism is not already at.
+            recall = ~has_food & (m_strength > 0.0) & (np.hypot(m_sin, m_cos) > 0.5)
+            action[recall, TURN] = np.clip(2.0 * m_sin[recall], -1.0, 1.0)
+            behind = recall & (m_cos < 0.0)
+            action[behind, TURN] = np.where(m_sin[behind] >= 0.0, 1.0, -1.0)
+            d_sin, d_cos, d_near = (sensors[:, SENSOR_COUNT + i] for i in range(3, 6))
+            wary = ~has_food & (d_near > self.WARY) & (d_cos > 0.0)
+            action[wary, TURN] = np.where(d_sin[wary] >= 0.0, -1.0, 1.0)
 
         prey = sensors[:, 10]
         chase = (prey > 0.0) & (sensors[:, 5] < 2.0 * self.SATIETY - 1.0)
@@ -125,7 +143,9 @@ class NeuralController(Controller):
 
 
 def neural_architecture(config: SimulationConfig) -> Architecture:
-    return Architecture(SENSOR_COUNT, config.organisms.neural.hidden, ACTION_OUTPUTS)
+    """One input per sense of this world: the memory senses are inputs like any other."""
+    inputs = len(sensor_names(config.organisms.memory.slots > 0))
+    return Architecture(inputs, config.organisms.neural.hidden, ACTION_OUTPUTS)
 
 
 def make_controller(config: SimulationConfig) -> Controller:
