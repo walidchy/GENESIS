@@ -362,7 +362,8 @@ def _design(result: dict) -> str:
         ),
         (
             "Length",
-            f"{spec['ticks']:,} ticks per run. A run ends early if its population dies out.",
+            f"{spec['ticks']:,} ticks per run. A world whose population dies out is still "
+            "simulated to the end.",
         ),
     ]
     listing = "".join(f"<dt>{name}</dt><dd>{value}</dd>" for name, value in facts)

@@ -35,7 +35,11 @@ from app.simulation.engine import Engine
 from app.version import ENGINE_VERSION
 
 SERIES = ("population", "hunters", "food", "mean_pairwise_distance", *KEY_TRAITS)
-RESULT_VERSION = 1
+# Quantities that describe organisms: they have no value when nobody is alive.
+OF_THE_LIVING = frozenset({"mean_pairwise_distance", *KEY_TRAITS})
+# 2: a world is simulated to its last tick even after its population died out. Before, the run
+#    stopped there and the rest of its series was filled with zeros.
+RESULT_VERSION = 2
 
 
 class Cancelled(Exception):
@@ -45,8 +49,9 @@ class Cancelled(Exception):
 def _series(history: list[dict], ticks: int, interval: int, points: int) -> dict[str, list]:
     """The run on a fixed tick grid, so runs of one experiment line up sample by sample.
 
-    After an extinction the counts are 0 and the trait means are ``None``: a trait has no
-    value in an empty population.
+    Every value is one the engine recorded. After an extinction the counts are those of the
+    empty world (nobody, and the food that regrew) and the quantities that describe organisms
+    are ``None``: a trait or a diversity has no value in an empty population.
     """
     grid = np.arange(0, ticks + 1, interval)
     if grid.size > points:
@@ -57,10 +62,10 @@ def _series(history: list[dict], ticks: int, interval: int, points: int) -> dict
         record = by_tick.get(tick)
         alive = record is not None and record["population"] > 0
         for name in SERIES:
-            if name in KEY_TRAITS:
-                value = round(record["trait_means"][name], 5) if alive else None
-            elif record is None:
-                value = 0
+            if record is None or (name in OF_THE_LIVING and not alive):
+                value = None
+            elif name in KEY_TRAITS:
+                value = round(record["trait_means"][name], 5)
             else:
                 value = round(record[name], 5) if isinstance(record[name], float) else record[name]
             columns[name].append(value)
@@ -79,6 +84,10 @@ def _init_worker(event) -> None:  # type: ignore[no-untyped-def]
 def run_once(payload: str, should_stop: Callable[[], bool] | None = None) -> dict:
     """Run one cell. ``payload`` is JSON: condition, seed, ticks, points and the full config.
 
+    The world is simulated to its last tick even when nobody is left in it: food regrows and
+    scheduled events still happen, so what a result holds after an extinction is what the
+    world held, never a filler value. An empty world costs almost nothing to step.
+
     Raises :class:`Cancelled` within ``CHECK_EVERY`` ticks of the stop flag being raised.
     """
     if should_stop is None and _stop_event is not None:
@@ -92,9 +101,8 @@ def run_once(payload: str, should_stop: Callable[[], bool] | None = None) -> dic
         if should_stop is not None and tick % CHECK_EVERY == 0 and should_stop():
             raise Cancelled
         engine.step()
-        if len(engine.population) == 0 and not engine.queued_events:
-            extinct_at = engine.tick
-            break
+        if extinct_at is None and len(engine.population) == 0 and not engine.queued_events:
+            extinct_at = engine.tick  # the first time the population died out
     seconds = time.perf_counter() - started
     living = [record for record in engine.history if record["population"] > 0]
     final = dict(engine.latest)

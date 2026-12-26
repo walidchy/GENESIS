@@ -179,7 +179,7 @@ def test_extinction_is_an_outcome_not_an_error():
     result = run_experiment(starving, workers=1)
     for run in result["runs"]:
         assert run["extinct_at"] is not None
-        assert run["ticks_run"] == run["extinct_at"] < 3000
+        assert run["extinct_at"] < run["ticks_run"] == 3000  # the empty world ran on
         assert run["outcomes"]["final_population"] == 0
         assert run["outcomes"]["survival_ticks"] == run["extinct_at"]
         assert run["series"]["population"][-1] == 0
@@ -192,6 +192,34 @@ def test_extinction_is_an_outcome_not_an_error():
         assert 0 < run["outcomes"]["mean_age_at_death"] <= run["extinct_at"]
     assert result["conditions"][0]["extinctions"] == 2
     assert compare_survival(result)["test"] is None
+
+
+def test_a_world_is_simulated_on_after_its_population_died_out():
+    # Bodies too costly to keep alive, in a world whose food keeps growing.
+    doomed = spec(
+        base={
+            **SMALL,
+            "resources": {"initial_food": 5, "max_food": 60, "regen_rate": 2.0},
+            "organisms": {**SMALL["organisms"], "metabolism": {"basal_rate": 2.0}},
+        },
+        conditions=[{"label": "doomed", "overrides": {}}],
+        seeds=[7],
+        ticks=600,
+        series_points=13,
+    )
+    run = run_experiment(doomed, workers=1)["runs"][0]
+    series = run["series"]
+    assert run["extinct_at"] < 500
+    assert run["ticks_run"] == 600
+    assert series["population"][-1] == 0
+    # nobody eats any more, so the food that regrew is still there: a recorded value, not a 0
+    assert series["food"][-1] > 50
+    assert run["outcomes"]["mean_food"] > 40
+    assert run["final"]["food"] == series["food"][-1]
+    # what describes organisms has no value once there are none
+    assert series["mean_pairwise_distance"][-1] is None
+    assert series["size"][-1] is None
+    assert series["mean_pairwise_distance"][0] is not None
 
 
 # -- statistics on finished runs ----------------------------------------------------------

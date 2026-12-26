@@ -73,7 +73,7 @@ OUTCOMES: dict[str, Outcome] = {
             "final_population",
             "Final population",
             "organisms",
-            "Organisms alive at the last tick (0 after an extinction).",
+            "Organisms alive at the last tick.",
             _final("population"),
         ),
         Outcome(
@@ -94,7 +94,8 @@ OUTCOMES: dict[str, Outcome] = {
             "survival_ticks",
             "Ticks survived",
             "ticks",
-            "Tick of extinction, or the length of the run if the population survived.",
+            "Tick at which the population first died out, or the length of the run if it "
+            "never did.",
             lambda run: float(run["extinct_at"] or run["ticks"]),
         ),
         Outcome(
