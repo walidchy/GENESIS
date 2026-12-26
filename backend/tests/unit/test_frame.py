@@ -85,3 +85,23 @@ def test_a_world_with_memory_says_how_many_places_each_organism_holds() -> None:
     assert (held[has] == stored[has].sum(axis=1)).all()
     assert held[has].sum() > 0  # somebody has eaten by now
     json.dumps(frame(engine))
+
+
+def test_an_event_waits_in_the_frame_until_the_tick_that_starts_it() -> None:
+    from app.simulation.config import EventSpec
+    from app.simulation.frame import frame
+
+    engine = _engine()
+    assert frame(engine)["waiting"] == []
+    engine.trigger(EventSpec(kind="drought", duration=50))
+    engine.trigger(EventSpec(kind="meteor"))
+    asked = frame(engine)
+    assert asked["waiting"] == ["drought", "meteor"]
+    assert asked["events"] == []  # nothing has happened yet
+
+    engine.step()
+    begun = frame(engine)
+    assert begun["waiting"] == []
+    # The drought lasts; the meteor struck at once and is in the log, not among the lasting.
+    assert [event["kind"] for event in begun["events"]] == ["drought"]
+    assert [event["kind"] for event in engine.event_log] == ["drought", "meteor"]

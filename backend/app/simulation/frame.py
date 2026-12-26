@@ -5,8 +5,9 @@ Two shapes:
 * :func:`world_summary` — the *static* backdrop (dimensions, boundary, the biome grid with its
   colour palette, obstacles). Sent once when a viewer connects.
 * :func:`frame` — one *dynamic* tick: organism state, food positions, light and season, active
-  events and the latest metrics. Floats are rounded to keep payloads small. In a world with
-  memory it also says how many places each organism remembers.
+  events, the events that wait for the next tick, and the latest metrics. Floats are rounded
+  to keep payloads small. In a world with memory it also says how many places each organism
+  remembers.
 
 The frontend renders exactly these authoritative numbers; it never invents organism behaviour.
 """
@@ -102,6 +103,8 @@ def frame(engine: Engine) -> dict:
             {"kind": event.kind, "strength": event.strength, "ends": event.ends}
             for event in engine.active_events
         ],
+        # Asked for and not begun yet: an event takes effect at the start of the next tick.
+        "waiting": [spec.kind for spec, _ in engine.queued_events],
         "world_version": engine.world_version,
         "metrics": engine.latest,
     }

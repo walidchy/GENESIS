@@ -114,10 +114,13 @@ class Session:
         self.speed = max(MIN_SPEED, min(MAX_SPEED, int(speed)))
 
     async def trigger(self, spec: EventSpec) -> None:
-        """Queue an environmental event for the next tick."""
+        """Queue an environmental event for the next tick, and say so to the viewers."""
         await self.run(lambda: self.engine.trigger(spec))
         if self.status == "stopped" and not self._closed:
             self.status = "paused"  # an extinct world can be resettled
+        if self.status != "running" and self._subscribers:
+            # A running world says it in its next frame. A world that stands still sends none
+            # by itself: without this one the event would be asked for and nothing would show.
             await self._broadcast()
 
     async def reset(self, config: SimulationConfig | None = None) -> None:

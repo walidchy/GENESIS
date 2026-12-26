@@ -134,6 +134,8 @@ export interface Frame {
   food: { x: number[]; y: number[] };
   climate: { light: number; temperature: number; growth: number; season: string | null };
   events: { kind: EventKind; strength: number; ends: number }[];
+  /** Events asked for that have not begun: each takes effect at the start of the next tick. */
+  waiting: EventKind[];
   world_version: number;
   status: SessionStatus;
   rate: number;

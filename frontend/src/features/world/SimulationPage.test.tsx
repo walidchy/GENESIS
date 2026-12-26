@@ -67,6 +67,7 @@ const FRAME = {
   food: { x: [], y: [] },
   climate: { light: 1, temperature: 0, growth: 1, season: null },
   events: [],
+  waiting: [],
   world_version: 0,
   status: 'paused',
   rate: 0,
@@ -305,6 +306,19 @@ describe('SimulationPage', () => {
     engineSays({ type: 'frame', data: { ...FRAME, tick: 2, status: 'paused', rate: 0 } });
     expect((await screen.findByText('tick 2')).textContent).toBe('tick 2');
     expect(screen.queryByText(/ticks\/s measured/)).not.toBeInTheDocument();
+  });
+
+  it('says that an event asked of a paused world waits for the next tick', async () => {
+    await openWorld();
+    engineSays({ type: 'frame', data: { ...FRAME, waiting: ['drought'] } });
+    expect(await screen.findByText('Drought, starts with the next tick')).toBeInTheDocument();
+    expect(screen.queryByText(/ticks left/)).not.toBeInTheDocument();
+
+    // One tick later it has begun, and the header counts it down.
+    const begun = { kind: 'drought', strength: 0.9, ends: 606 };
+    engineSays({ type: 'frame', data: { ...FRAME, tick: 6, events: [begun] } });
+    expect(await screen.findByText('Drought, 600 ticks left')).toBeInTheDocument();
+    expect(screen.queryByText(/starts with the next tick/)).not.toBeInTheDocument();
   });
 
   it('offers every instrument of the laboratory by name', async () => {

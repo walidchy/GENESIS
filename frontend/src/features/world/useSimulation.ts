@@ -26,7 +26,7 @@ const RECONNECT_DELAY = 1500;
 /** The part of a frame the panels show. */
 export type LiveState = Pick<
   Frame,
-  'tick' | 'metrics' | 'climate' | 'events' | 'status' | 'rate' | 'new_events'
+  'tick' | 'metrics' | 'climate' | 'events' | 'waiting' | 'status' | 'rate' | 'new_events'
 >;
 
 export interface Simulation {
@@ -101,8 +101,8 @@ export function useSimulation(initialPreset = 'living-planet'): Simulation {
       frame.status !== 'running';
     if (urgent || now - lastState.current > STATE_INTERVAL) {
       lastState.current = now;
-      const { tick, metrics, climate, events, status, rate, new_events } = frame;
-      setLive({ tick, metrics, climate, events, status, rate, new_events });
+      const { tick, metrics, climate, events, waiting, status, rate, new_events } = frame;
+      setLive({ tick, metrics, climate, events, waiting, status, rate, new_events });
     }
   }, []);
 

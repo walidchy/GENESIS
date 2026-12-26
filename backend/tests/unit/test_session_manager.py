@@ -141,3 +141,22 @@ def test_resettling_an_ended_world_is_told_to_the_viewers() -> None:
         return frame
 
     assert asyncio.run(scenario())["status"] == "paused"
+
+
+def test_an_event_asked_of_a_paused_world_is_told_to_the_viewers() -> None:
+    """A paused world sends no frames by itself: the request must not vanish until the next tick."""
+    from app.simulation.config import EventSpec
+
+    async def scenario() -> dict:
+        session = Session(_config())
+        queue = session.subscribe()
+        await session.trigger(EventSpec(kind="drought"))
+        frame = await _next(queue)
+        await session.stop()
+        return frame
+
+    frame = asyncio.run(scenario())
+    assert frame["status"] == "paused"
+    assert frame["tick"] == 0
+    assert frame["waiting"] == ["drought"]
+    assert frame["events"] == []

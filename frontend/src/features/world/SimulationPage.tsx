@@ -273,7 +273,10 @@ export function SimulationPage() {
           )}
 
           {climate &&
-            (climate.season !== null || live.events.length > 0 || climate.light < 0.999) && (
+            (climate.season !== null ||
+              live.events.length > 0 ||
+              live.waiting.length > 0 ||
+              climate.light < 0.999) && (
               <div className="panel hidden items-center gap-3 px-3 py-2 text-xs text-mist-200 md:flex">
                 {climate.season && <span className="capitalize">{climate.season}</span>}
                 <span>
@@ -288,6 +291,12 @@ export function SimulationPage() {
                 {live.events.map((event) => (
                   <Badge key={`${event.kind}-${event.ends}`} tone="ember">
                     {EVENT_LABEL[event.kind]}, {Math.max(0, event.ends - live.tick)} ticks left
+                  </Badge>
+                ))}
+                {/* Asked for while the world stands still: nothing has happened yet. */}
+                {live.waiting.map((kind, index) => (
+                  <Badge key={`waiting-${kind}-${index}`}>
+                    {EVENT_LABEL[kind]}, starts with the next tick
                   </Badge>
                 ))}
               </div>

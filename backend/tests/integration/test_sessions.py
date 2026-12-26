@@ -200,9 +200,15 @@ def test_a_meteor_sends_the_new_terrain_to_viewers(client: TestClient) -> None:
         ws.receive_json()
         ws.receive_json()
         client.post(f"/api/v1/sessions/{sid}/events", json={"kind": "meteor"})
+        # The world is paused: it says at once that a meteor waits, and nothing has changed yet.
+        asked = ws.receive_json()
+        assert asked["data"]["waiting"] == ["meteor"]
+        assert "world" not in asked
+        assert asked["data"]["new_events"] == []
         ws.send_json({"action": "step"})
         hit = ws.receive_json()
         assert hit["world"]["version"] == 1
+        assert hit["data"]["waiting"] == []
         assert [e["kind"] for e in hit["data"]["new_events"]] == ["meteor"]
         ws.send_json({"action": "step"})
         after = ws.receive_json()
