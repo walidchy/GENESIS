@@ -187,7 +187,7 @@ def test_extinction_is_an_outcome_not_an_error():
         lived = 30 + run["outcomes"]["births"]
         assert run["final"]["deaths"] == lived
         assert sum(run["final"]["deaths_by_cause"].values()) == lived
-        assert 0 < run["outcomes"]["mean_lifespan"] <= run["extinct_at"]
+        assert 0 < run["outcomes"]["mean_age_at_death"] <= run["extinct_at"]
     assert result["conditions"][0]["extinctions"] == 2
     assert compare_survival(result)["test"] is None
 
@@ -355,6 +355,12 @@ def test_dynamics_report_recognises_a_lotka_volterra_run_and_a_takeover():
 def test_grazers_are_an_outcome(result):
     for run in result["runs"]:
         assert run["outcomes"]["mean_grazers"] == run["outcomes"]["mean_population"]
+
+
+def test_inherited_lifespan_and_age_at_death_are_different_outcomes() -> None:
+    assert OUTCOMES["mean_lifespan"].label == "Mean inherited lifespan"
+    assert OUTCOMES["mean_age_at_death"].label == "Mean age at death"
+    assert {"mean_lifespan", "mean_thermal_tolerance"} <= set(OUTCOMES)
 
 
 def test_standing_food_is_an_outcome(result):

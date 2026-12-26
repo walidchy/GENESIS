@@ -263,7 +263,7 @@ def test_a_snapshot_carries_what_was_learned(kind: str) -> None:
     engine.run(120)
     restored.run(120)
     assert restored.state_hash() == engine.state_hash()
-    assert restored.latest["mean_lifespan"] == engine.latest["mean_lifespan"]
+    assert restored.latest["mean_age_at_death"] == engine.latest["mean_age_at_death"]
 
 
 def test_what_was_learned_is_part_of_the_state_hash() -> None:
@@ -298,14 +298,16 @@ def test_a_snapshot_with_the_wrong_learned_state_is_refused() -> None:
     assert json.loads(bytes(arrays["header"]))["format"] == "genesis-snapshot"
 
 
-def test_mean_lifespan_counts_only_completed_lives() -> None:
+def test_mean_age_at_death_counts_only_completed_lives() -> None:
     engine = Engine(config("rule"))
-    assert engine.latest["mean_lifespan"] == 0.0  # nobody has died yet
+    assert engine.latest["mean_age_at_death"] == 0.0  # nobody has died yet
     engine.run(400)
     assert engine.dead_total > 0
-    assert engine.latest["mean_lifespan"] == pytest.approx(
+    assert engine.latest["mean_age_at_death"] == pytest.approx(
         engine.lifetime_total / engine.dead_total
     )
+    # the lifespan organisms inherit is another quantity, sampled as a trait
+    assert engine.latest["trait_means"]["lifespan"] > engine.latest["mean_age_at_death"]
 
 
 # -- the inspector ------------------------------------------------------------------------

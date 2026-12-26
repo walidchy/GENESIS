@@ -401,7 +401,9 @@ class Engine:
         )
         record["births"] = self.born_total
         record["deaths"] = self.dead_total
-        record["mean_lifespan"] = self.lifetime_total / self.dead_total if self.dead_total else 0.0
+        record["mean_age_at_death"] = (
+            self.lifetime_total / self.dead_total if self.dead_total else 0.0
+        )
         record["deaths_by_cause"] = dict(self.deaths_by_cause)
         record["blocked_births"] = self.blocked_total
         record["immigrants"] = self.immigrated_total

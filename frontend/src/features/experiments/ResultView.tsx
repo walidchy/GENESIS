@@ -20,6 +20,8 @@ const SERIES: [string, string][] = [
   ['max_speed', 'Mean top speed'],
   ['sensor_range', 'Mean sight'],
   ['metabolic_efficiency', 'Mean metabolic efficiency'],
+  ['lifespan', 'Mean inherited lifespan'],
+  ['thermal_tolerance', 'Mean thermal tolerance'],
   ['carnivory', 'Mean carnivory'],
 ];
 const STATUS_TONE = {

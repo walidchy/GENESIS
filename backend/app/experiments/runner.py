@@ -108,7 +108,7 @@ def run_once(payload: str, should_stop: Callable[[], bool] | None = None) -> dic
             "deaths": engine.dead_total,
             "deaths_by_cause": dict(engine.deaths_by_cause),
             "blocked_births": engine.blocked_total,
-            "mean_lifespan": (
+            "mean_age_at_death": (
                 engine.lifetime_total / engine.dead_total if engine.dead_total else 0.0
             ),
         }

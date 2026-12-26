@@ -85,6 +85,17 @@ which broke the rule above for two of the eleven genes. Engine 0.3.0 charges bot
 Setting either rate to 0 restores the old behaviour, deliberately and visibly. Runs made with
 engine 0.2.0 are not reproducible with 0.3.0, and a snapshot from one is refused by the other.
 
+## What is recorded
+
+The population means of `size`, `max_speed`, `sensor_range`, `metabolic_efficiency`,
+`lifespan`, `thermal_tolerance` and `carnivory` are sampled every ten ticks, charted while a
+world runs and kept for every run of an experiment, where each is also an outcome
+(`mean_<trait>`, read from the last sample with anyone alive).
+
+Two quantities are easy to confuse and are kept apart by name. `mean_lifespan` is the mean of
+the inherited maximum age: what the genomes allow. `mean_age_at_death` is how long organisms
+actually lived. Where most die young, the gap between the two is upkeep paid for nothing.
+
 ## Reproduction
 
 An organism reproduces when it is old enough (`maturity_age · (1 + metabolic_efficiency)`),
