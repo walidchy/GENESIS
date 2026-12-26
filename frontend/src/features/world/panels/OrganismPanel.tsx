@@ -3,8 +3,10 @@ import type { ReactNode } from 'react';
 
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { Kbd } from '../../../components/ui/Panel';
 import type { OrganismReport } from '../../../types/api';
 import { HUNTER_COLOR, GRAZER_COLOR } from '../chartColors';
+import { CHOICES, type Choice } from '../choose';
 import { speciesColor } from '../scene/colors';
 import { senseLabel } from '../labels';
 import { MemoryView } from './MemoryView';
@@ -121,21 +123,56 @@ function describeAction(report: OrganismReport): string {
 export function OrganismPanel({
   report,
   following,
+  populated,
   onFollow,
   onSelect,
+  onChoose,
 }: {
   report: OrganismReport | null;
   following: boolean;
+  /** Whether anything is alive to choose from. */
+  populated: boolean;
   onFollow: (following: boolean) => void;
   onSelect: (id: number | null) => void;
+  onChoose: (choice: Choice) => void;
 }) {
   if (!report) {
     return (
-      <p className="p-6 text-sm leading-relaxed text-mist-300">
-        Click any organism in the world to see its body, genes, senses and family, and what steers
-        it: its network in a world of neural minds, its table of action values in a world of
-        learners or instincts, the places it remembers in a world with memory.
-      </p>
+      <div className="p-6 text-sm leading-relaxed text-mist-300">
+        <p>
+          Click any organism in the world to see its body, genes, senses and family, and what steers
+          it: its network in a world of neural minds, its table of action values in a world of
+          learners or instincts, the places it remembers in a world with memory.
+        </p>
+        <div role="group" aria-labelledby="choose-organism" className="mt-5">
+          <h3 id="choose-organism" className="eyebrow">
+            Or open one without pointing
+          </h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {CHOICES.map((choice) => (
+              <Button
+                key={choice.key}
+                size="sm"
+                title={`Open ${choice.meaning}`}
+                disabled={!populated}
+                onClick={() => onChoose(choice.key)}
+              >
+                {choice.label}
+              </Button>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-mist-400">
+            {populated ? (
+              <>
+                <Kbd>N</Kbd> and <Kbd>P</Kbd> step to the next and the previous of the living, in
+                the order they were born.
+              </>
+            ) : (
+              'Nothing is alive in this world.'
+            )}
+          </p>
+        </div>
+      </div>
     );
   }
   const { body, genes, senses, network, learning, memory } = report;

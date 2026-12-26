@@ -13,6 +13,7 @@ import { usePolling } from '../../hooks/usePolling';
 import { useSize } from '../../hooks/useSize';
 import { cx } from '../../lib/cx';
 import { api } from '../../services/api';
+import { choose, neighbour, type Choice } from './choose';
 import { EVENT_TOOLS, type EventTool } from './events';
 import { EVENT_LABEL } from './notes';
 import { OrganismPanel } from './panels/OrganismPanel';
@@ -45,6 +46,7 @@ function shortcuts(modes: number): [string, string][] {
     ['Space', 'play or pause'],
     ['.', 'one step'],
     [`1–${modes}`, 'colour by'],
+    ['N  P', 'the organism born next, or the one before'],
     ['F', 'follow the selected organism'],
     ['R', 'reset the camera'],
     ['H', 'hide the instruments'],
@@ -104,6 +106,17 @@ export function SimulationPage() {
     }
   }, []);
 
+  const { frameRef } = sim;
+  const pick = (choice: Choice) => {
+    const frame = frameRef.current;
+    if (frame) select(choose(frame.organisms, choice));
+  };
+  const walk = (step: 1 | -1) => {
+    const frame = frameRef.current;
+    const next = frame ? neighbour(frame.organisms, selected, step) : null;
+    if (next !== null) select(next);
+  };
+
   const place = (x: number, y: number) => {
     if (!placing) return;
     sim.trigger({ ...placing.spec, x, y });
@@ -137,6 +150,8 @@ export function SimulationPage() {
         else sim.play();
       } else if (event.key === '.' && !running) sim.step();
       else if (digit >= 1 && digit <= modes.length) setMode(modes[digit - 1]?.[0] ?? 'species');
+      else if (event.key === 'n' || event.key === 'N') walk(1);
+      else if (event.key === 'p' || event.key === 'P') walk(-1);
       else if (event.key === 'r' || event.key === 'R') viewRef.current?.resetView();
       else if ((event.key === 'f' || event.key === 'F') && selected !== null)
         setFollowing((on) => !on);
@@ -505,8 +520,10 @@ export function SimulationPage() {
                   <OrganismPanel
                     report={report}
                     following={following}
+                    populated={(live?.metrics.population ?? 0) > 0}
                     onFollow={setFollowing}
                     onSelect={select}
+                    onChoose={pick}
                   />
                 )}
               </div>

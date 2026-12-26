@@ -47,6 +47,59 @@ const TIMELINE = {
   events: [],
 };
 
+/** Three living organisms, listed out of birth order as a frame may list them. */
+const FRAME = {
+  tick: 5,
+  organisms: {
+    id: [40, 12, 77],
+    x: [100, 200, 300],
+    y: [100, 200, 300],
+    heading: [0, 0, 0],
+    size: [1, 1, 1],
+    energy: [0.2, 0.5, 0.9],
+    generation: [1, 0, 2],
+    speed: [0, 0, 0],
+    health: [1, 1, 1],
+    species: [0, 0, 0],
+    diet: [0, 0, 0],
+    swift: [1, 1, 1],
+  },
+  food: { x: [], y: [] },
+  climate: { light: 1, temperature: 0, growth: 1, season: null },
+  events: [],
+  world_version: 0,
+  status: 'paused',
+  rate: 0,
+  births_at: [],
+  deaths_at: [],
+  new_events: [],
+  metrics: { tick: 5, population: 3, food: 0, births: 2, deaths: 0, hunters: 0, species: 1 },
+};
+
+function reportOf(id: number) {
+  return {
+    id,
+    alive: true,
+    born: 0,
+    died: null,
+    cause: null,
+    generation: 0,
+    parent: null,
+    founder: id,
+    children: 0,
+    children_alive: 0,
+    ancestors: [],
+    species: 0,
+    species_name: 'Luminora tenuis',
+    body: null,
+    genes: null,
+    senses: null,
+    action: null,
+    network: null,
+    learning: null,
+  };
+}
+
 /** The sockets the page opened, newest last, so a test can speak as the engine. */
 const sockets: MockSocket[] = [];
 
@@ -160,6 +213,54 @@ describe('SimulationPage', () => {
     // Back in a world without memory the colouring falls back to species.
     engineSays({ type: 'world', data: { ...WORLD, memory: null } });
     expect(colour).toHaveValue('species');
+  });
+
+  it('opens an organism from a button or the keyboard, without a click in the world', async () => {
+    vi.stubGlobal('WebSocket', MockSocket);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) => {
+        const url = String(input);
+        const organism = /\/organisms\/(\d+)$/.exec(url);
+        const body = (() => {
+          if (organism) return reportOf(Number(organism[1]));
+          if (url.endsWith('/presets')) return PRESETS;
+          if (url.includes('/timeline')) return TIMELINE;
+          if (url.endsWith('/species')) return { tick: 0, total: 0, living: 0, species: [] };
+          return SUMMARY;
+        })();
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }),
+    );
+    renderPage();
+    await screen.findByText('Which ways of life persist?');
+    await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Organism' }));
+
+    // Before the engine has sent a frame there is nothing to choose from.
+    expect(screen.getByRole('button', { name: 'Earliest born' })).toBeDisabled();
+
+    engineSays({ type: 'frame', data: FRAME });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Most energy' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Most energy' }));
+    expect(await screen.findByText('Organism 77')).toBeInTheDocument();
+
+    // N goes on to the organism born next; after the last born it starts again at the first.
+    fireEvent.keyDown(window, { key: 'n' });
+    expect(await screen.findByText('Organism 12')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(await screen.findByText('Organism 77')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'p' });
+    expect(await screen.findByText('Organism 40')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Latest generation' }));
+    expect(await screen.findByText('Organism 77')).toBeInTheDocument();
   });
 
   it('offers every instrument of the laboratory by name', async () => {
