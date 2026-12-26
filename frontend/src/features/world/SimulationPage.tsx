@@ -361,6 +361,13 @@ export function SimulationPage() {
             >
               {panelOpen ? 'Close panel' : 'Open panel'}
             </button>
+            <Link
+              to="/experiments"
+              title="Design experiments that repeat a world over many seeds"
+              className="grid h-9 place-items-center rounded-lg px-3 text-xs text-mist-200 hover:bg-abyss-600/80 hover:text-lumen-200"
+            >
+              Experiments
+            </Link>
           </div>
         </header>
 

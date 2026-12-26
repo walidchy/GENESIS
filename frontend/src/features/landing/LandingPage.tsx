@@ -10,37 +10,46 @@ const PILLARS: Array<{ eyebrow: string; title: string; body: string; accent: str
   {
     eyebrow: '01 · ecosystem',
     title: 'A world with constraints',
-    body: 'Biomes, temperature, obstacles and regenerating food. Energy is finite: every movement, sense and offspring has a cost.',
+    body: 'Biomes, seasons, day and night, obstacles and food that regrows. Energy is finite: every movement, sense and offspring has a cost, and no trait is free.',
     accent: 'text-lumen-300',
   },
   {
     eyebrow: '02 · genome',
     title: 'Heredity and variation',
-    body: 'Organisms carry genomes of bounded traits. Offspring inherit them with mutation; lineages persist, diverge or go extinct.',
+    body: 'Bounded genes shape body, senses and life history. Offspring inherit them with mutation; lineages persist, diverge into simulated species or go extinct.',
     accent: 'text-moss-300',
   },
   {
-    eyebrow: '03 · neural controller',
+    eyebrow: '03 · controller',
     title: 'Perception → decision',
-    body: 'Each organism senses only its surroundings. A small neural network turns observations into actions; its weights evolve.',
+    body: 'An organism senses only its surroundings. Fixed rules, a small evolved neural network or a table of values learned during life turns what it senses into a turn, a throttle and a bite.',
     accent: 'text-iris-300',
   },
   {
-    eyebrow: '04 · research',
+    eyebrow: '04 · a lifetime',
+    title: 'Learning and memory',
+    body: 'Evolution works across generations. Learning and memory work within one life and die with the organism. The lab shows the actual table of values and the actual remembered places.',
+    accent: 'text-lumen-300',
+  },
+  {
+    eyebrow: '05 · time',
+    title: 'Rewind and branch',
+    body: 'Every run is recorded. Return to a past moment, branch a new timeline from it with a drought or a meteor, and compare it with the original, which stays untouched.',
+    accent: 'text-moss-300',
+  },
+  {
+    eyebrow: '06 · research',
     title: 'Experiments you can trust',
-    body: 'Seeded, reproducible runs. Multi-seed comparisons with proper statistics, replays and alternative timelines.',
+    body: 'One factor, several conditions, many seeds. Independent runs are the unit of evidence: Welch and rank tests, effect sizes with intervals, survival analysis and a printable report.',
     accent: 'text-ember-300',
   },
 ];
 
+const NAV_LINK = 'text-sm text-mist-300 transition-colors hover:text-lumen-300';
+
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="text-sm text-mist-300 transition-colors hover:text-lumen-300"
-    >
+    <a href={href} target="_blank" rel="noreferrer" className={NAV_LINK}>
       {children}
     </a>
   );
@@ -64,7 +73,16 @@ export function LandingPage() {
           <GenesisMark size={30} />
           <GenesisWordmark className="text-sm" />
         </a>
-        <nav aria-label="Primary" className="flex items-center gap-6">
+        <nav
+          aria-label="Primary"
+          className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2"
+        >
+          <Link to="/world" className={NAV_LINK}>
+            Live lab
+          </Link>
+          <Link to="/experiments" className={NAV_LINK}>
+            Experiments
+          </Link>
           <ExternalLink href={LINKS.docs}>Documentation</ExternalLink>
           <ExternalLink href={LINKS.repository}>GitHub</ExternalLink>
           <BackendStatus />
@@ -73,15 +91,16 @@ export function LandingPage() {
 
       <main>
         <section className="mx-auto flex max-w-6xl flex-col items-start gap-8 px-6 pt-20 pb-24 md:pt-28">
-          <p className="eyebrow">artificial life · evolution · neural intelligence</p>
+          <p className="eyebrow">artificial life · evolution · learning · measurement</p>
           <h1 className="max-w-4xl font-display text-5xl leading-[1.05] font-light text-mist-50 md:text-7xl">
             A living laboratory for <em className="text-lumen-300 not-italic">digital organisms</em>
             .
           </h1>
           <p className="max-w-2xl text-lg leading-relaxed text-mist-300">
-            GENESIS simulates autonomous organisms with heritable genomes and neural controllers.
-            They forage, compete, reproduce, mutate and die. Everything you observe emerges from the
-            implemented rules — nothing is scripted to look alive.
+            GENESIS simulates autonomous organisms with heritable genomes. They forage, compete,
+            reproduce with mutation and die, steered by fixed rules, by an evolved neural network or
+            by what they learn during life. Everything you observe comes from the implemented rules.
+            Nothing is scripted to look alive.
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <Link
@@ -90,14 +109,12 @@ export function LandingPage() {
             >
               Enter the live lab
             </Link>
-            <a
-              href={LINKS.architecture}
-              target="_blank"
-              rel="noreferrer"
+            <Link
+              to="/experiments"
               className="inline-flex h-12 items-center rounded-lg border border-abyss-500 px-6 text-mist-100 transition-colors hover:border-lumen-500/60"
             >
-              Architecture
-            </a>
+              Design an experiment
+            </Link>
             <a
               href={LINKS.repository}
               target="_blank"
@@ -114,9 +131,9 @@ export function LandingPage() {
           className="mx-auto max-w-6xl border-t border-abyss-600/60 px-6 py-20"
         >
           <h2 id="pillars-title" className="eyebrow mb-10">
-            four layers of a simulated life
+            what the laboratory is made of
           </h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {PILLARS.map((pillar) => (
               <article key={pillar.title} className="panel p-6">
                 <p

@@ -275,6 +275,10 @@ describe('SimulationPage', () => {
     expect(tools.getAllByRole('button').length).toBeGreaterThanOrEqual(5);
     expect(screen.getByRole('combobox', { name: 'Speed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset the camera' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Experiments' })).toHaveAttribute(
+      'href',
+      '/experiments',
+    );
   });
 
   it('opens the shortcut list from the keyboard and closes it with Escape', async () => {
