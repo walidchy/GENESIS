@@ -27,6 +27,7 @@ export function TimeChart({
   cursor = null,
   onPick,
   from = 0,
+  ceiling,
   label,
   className = 'h-full',
 }: {
@@ -35,6 +36,8 @@ export function TimeChart({
   cursor?: number | null;
   onPick?: (tick: number) => void;
   from?: number;
+  /** Top of the axis for a quantity with a known upper bound, such as a share (1). */
+  ceiling?: number;
   label: string;
   className?: string;
 }) {
@@ -42,7 +45,7 @@ export function TimeChart({
   const [hover, setHover] = useState<number | null>(null);
 
   const last = Math.max(from + 1, ...series.map((s) => s.ticks[s.ticks.length - 1] ?? 0));
-  const top = niceCeil(Math.max(0, ...series.flatMap((s) => s.values)));
+  const top = ceiling ?? niceCeil(Math.max(0, ...series.flatMap((s) => s.values)));
   const inner = {
     width: Math.max(1, width - PAD.left - PAD.right),
     height: Math.max(1, height - PAD.top - PAD.bottom),

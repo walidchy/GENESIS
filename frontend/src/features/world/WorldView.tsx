@@ -1,7 +1,7 @@
 /** React shell around the 3D scene, with the flat canvas map as fallback when WebGL is missing. */
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
-import type { Frame, WorldSummary } from '../../types/api';
+import type { Frame, MemoryReport, WorldSummary } from '../../types/api';
 import type { ColorMode } from './scene/colors';
 import type { SceneStats, WorldScene } from './scene/WorldScene';
 import { WorldCanvas } from './WorldCanvas';
@@ -21,6 +21,8 @@ interface WorldViewProps {
   selected: number | null;
   species: number | null;
   senseRadius: number;
+  /** What the selected organism remembers, drawn on the ground where each place is. */
+  memory: MemoryReport | null;
   following: boolean;
   placing: number | null;
   /** Pixels hidden behind panels on the right and at the bottom. */
@@ -37,7 +39,7 @@ function fixedLevel(): number | undefined {
 
 export function WorldView(props: WorldViewProps) {
   const { world, frameRef, onFrame, sessionId, mode, selected, species } = props;
-  const { senseRadius, following, placing, insets, onSelect, onPlace, ref } = props;
+  const { senseRadius, memory, following, placing, insets, onSelect, onPlace, ref } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<WorldScene | null>(null);
   const [flat, setFlat] = useState(false);
@@ -90,6 +92,7 @@ export function WorldView(props: WorldViewProps) {
   useEffect(() => scene?.setMode(mode), [scene, mode]);
   useEffect(() => scene?.setHighlight({ selected, species }), [scene, selected, species]);
   useEffect(() => scene?.setSenseRadius(senseRadius), [scene, senseRadius]);
+  useEffect(() => scene?.setMemory(memory?.places ?? null, memory?.radius ?? 0), [scene, memory]);
   useEffect(() => scene?.setFollowing(following), [scene, following]);
   useEffect(() => scene?.setPlacing(placing), [scene, placing]);
   const { right, bottom } = insets;
