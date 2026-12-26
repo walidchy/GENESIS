@@ -164,18 +164,21 @@ export function useSimulation(
     if (!signal?.aborted) setTimeline(data);
   }, []);
 
-  // Poll the recorded history while the page is visible.
+  // Read the recorded history again and again while the page is visible. The next request
+  // waits for the answer to the last: sent by the clock, requests to a slow engine pile up,
+  // and the browser then makes a click on Pause queue behind them.
   useEffect(() => {
     if (!activeId || !history) return;
     const abort = new AbortController();
-    const poll = () => {
-      if (!document.hidden) refreshTimeline(activeId, abort.signal).catch(() => undefined);
+    let timer = 0;
+    const poll = async () => {
+      if (!document.hidden) await refreshTimeline(activeId, abort.signal).catch(() => undefined);
+      if (!abort.signal.aborted) timer = window.setTimeout(() => void poll(), TIMELINE_INTERVAL);
     };
-    poll();
-    const timer = window.setInterval(poll, TIMELINE_INTERVAL);
+    void poll();
     return () => {
       abort.abort();
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [activeId, history, refreshTimeline]);
 
