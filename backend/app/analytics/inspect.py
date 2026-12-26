@@ -4,7 +4,8 @@ Everything reported here was computed by the engine. Senses and the action are t
 organism's most recent tick, and a neural organism's activations come from running its own
 weights on exactly those senses. For an organism that acts from a table of action values, the
 report shows the situation it was in, the values it compared, what it was born with and what
-its own experience has changed. Nothing is reconstructed for display.
+its own experience has changed. In a world with memory the report lists the places the
+organism remembers, exactly as they are stored. Nothing is reconstructed for display.
 
 A table says *what* an organism prefers in each situation, not why in any deeper sense: the
 values are its running estimates of reward, and that is all the explanation there is.
@@ -23,8 +24,9 @@ from app.genetics.genome import GENES
 from app.learning.controller import TabularController
 from app.learning.states import ACTION_COUNT, ACTIONS, ENERGY, FOOD, OTHER, STATE_COUNT, describe
 from app.neural.network import activations, unpack
+from app.organisms import memory
 from app.organisms.controllers import EAT, THROTTLE, TURN
-from app.organisms.sensors import SENSOR_NAMES
+from app.organisms.sensors import sensor_names
 
 if TYPE_CHECKING:
     from app.simulation.engine import Engine
@@ -63,6 +65,7 @@ def inspect_organism(engine: Engine, organism_id: int) -> dict:
         "action": None,
         "network": None,
         "learning": None,
+        "memory": None,
     }
     rows = np.flatnonzero(engine.population.id == organism_id)
     if rows.size:
@@ -99,11 +102,27 @@ def _describe_living(engine: Engine, row: int, result: dict) -> None:
         }
         for i, gene in enumerate(GENES)
     ]
+    if engine.remembers:
+        remembering = config.organisms.memory
+        result["memory"] = {
+            "slots": remembering.slots,
+            "radius": remembering.radius,
+            # False for an organism of the line that was founded without memory.
+            "remembers": bool(memory.marked(pop.lineage[row : row + 1], remembering.share)[0]),
+            "places": memory.describe(
+                pop.acquired["memory"][row],
+                float(pop.x[row]),
+                float(pop.y[row]),
+                engine.tick,
+                engine.geometry,
+            ),
+        }
     seen = np.flatnonzero(engine.last_ids == result["id"])
     if not seen.size:
         return  # born this very tick: it has not sensed or decided anything yet
     senses, action = engine.last_senses[seen[0]], engine.last_action[seen[0]]
-    result["senses"] = dict(zip(SENSOR_NAMES, _rounded(senses), strict=True))
+    names = sensor_names(engine.remembers)
+    result["senses"] = dict(zip(names, _rounded(senses), strict=True))
     result["action"] = {
         "turn": round(float(action[TURN]), 3),
         "throttle": round(float(action[THROTTLE]), 3),
@@ -115,7 +134,7 @@ def _describe_living(engine: Engine, row: int, result: dict) -> None:
         weights = pop.weights[row : row + 1]
         layers = activations(weights, senses[None, :], engine.architecture)
         result["network"] = {
-            "inputs": list(SENSOR_NAMES),
+            "inputs": list(names),
             "outputs": list(ACTION_NAMES),
             "activations": [_rounded(layer[0]) for layer in layers],
             "weights": [_rounded(w[0]) for w, _ in unpack(weights, engine.architecture)],

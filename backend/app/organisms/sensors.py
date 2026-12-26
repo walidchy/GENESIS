@@ -22,6 +22,9 @@ Each tick every organism reads the same senses, all scaled into ``[-1, 1]`` so a
 
 Bearings are relative to the organism's heading, so "ahead" is the same sense for everyone.
 Nearest-neighbour queries go through the spatial index, so sensing never compares all pairs.
+
+In a world whose organisms remember places, six more senses follow these fourteen. They read
+the organism's own memory, not the world; see :func:`app.organisms.memory.senses`.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
+from app.organisms.memory import MEMORY_SENSES
 from app.organisms.physiology import DAMAGE_GRACE
 from app.simulation.geometry import wrap_angle
 from app.simulation.spatial import NeighbourIndex
@@ -52,6 +56,11 @@ SENSOR_NAMES: tuple[str, ...] = (
     "threat_proximity",
 )
 SENSOR_COUNT = len(SENSOR_NAMES)
+
+
+def sensor_names(remembers: bool) -> tuple[str, ...]:
+    """The senses of a world, in order: the fixed ones, then those of memory if it has any."""
+    return SENSOR_NAMES + MEMORY_SENSES if remembers else SENSOR_NAMES
 
 
 def _bearing(heading: FloatArray, dx: FloatArray, dy: FloatArray) -> tuple[FloatArray, FloatArray]:
