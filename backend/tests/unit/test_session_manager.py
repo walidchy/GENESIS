@@ -8,6 +8,7 @@ over the limit reclaims idle (unsubscribed) sessions oldest-first.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 
 import pytest
@@ -96,3 +97,47 @@ def test_work_that_fails_releases_the_engine_and_reports_the_error() -> None:
         return await session.run(lambda: 7)
 
     assert asyncio.run(scenario()) == 7
+
+
+async def _next(queue: asyncio.Queue) -> dict:
+    """The next frame a viewer receives; fails instead of waiting for ever."""
+    return json.loads(await asyncio.wait_for(queue.get(), 5))["data"]
+
+
+def test_a_pause_between_two_batches_is_told_to_the_viewers() -> None:
+    """The last frame of a run may say "running"; the viewers must still learn that it stopped."""
+
+    async def scenario() -> tuple[dict, dict]:
+        session = Session(_config())
+        queue = session.subscribe()
+        session.play()
+        running = await _next(queue)
+        # The frame has just gone out and the loop now sleeps until the next batch is due:
+        # this pause lands between two batches, as most pauses do.
+        session.pause()
+        paused = await _next(queue)
+        while paused["status"] != "paused":
+            paused = await _next(queue)
+        await session.stop()
+        return running, paused
+
+    running, paused = asyncio.run(scenario())
+    assert running["status"] == "running"
+    assert paused["status"] == "paused"
+    assert paused["tick"] >= running["tick"]
+    assert paused["rate"] == 0.0
+
+
+def test_resettling_an_ended_world_is_told_to_the_viewers() -> None:
+    from app.simulation.config import EventSpec
+
+    async def scenario() -> dict:
+        session = Session(_config())
+        queue = session.subscribe()
+        session.status = "stopped"  # as after an extinction
+        await session.trigger(EventSpec(kind="migration", count=20))
+        frame = await _next(queue)
+        await session.stop()
+        return frame
+
+    assert asyncio.run(scenario())["status"] == "paused"
