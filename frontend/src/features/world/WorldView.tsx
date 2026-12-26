@@ -1,12 +1,13 @@
 /**
- * React shell around the 3D scene, with the flat map as fallback when WebGL is missing. The flat
- * map has no camera to follow with and does not draw remembered places on the ground; the
- * inspector's own memory map still shows them.
+ * React shell around the 3D scene, with the flat map in its place where the browser cannot draw
+ * the scene with graphics acceleration. The flat map has no camera to follow with and does not
+ * draw remembered places on the ground; the inspector's own memory map still shows them.
  */
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { Frame, MemoryReport, WorldSummary } from '../../types/api';
 import type { ColorMode } from './scene/colors';
+import { acceleratedGraphics } from './scene/graphics';
 import type { SceneStats, WorldScene } from './scene/WorldScene';
 import { WorldCanvas } from './WorldCanvas';
 
@@ -56,27 +57,24 @@ export function WorldView(props: WorldViewProps) {
   const { vista = false, drawing = true } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<WorldScene | null>(null);
-  const [flat, setFlat] = useState(false);
+  const [flat, setFlat] = useState(() => !acceleratedGraphics());
   const callbacks = useRef({ onSelect, onPlace, onFlat });
   useEffect(() => {
     callbacks.current = { onSelect, onPlace, onFlat };
   }, [onSelect, onPlace, onFlat]);
-
-  // Three.js is large, so it is loaded only when a world is actually opened.
   useEffect(() => {
+    if (flat) callbacks.current.onFlat?.();
+  }, [flat]);
+
+  // Three.js is large, so it is loaded only when a world is actually opened, and only by a
+  // browser that is going to draw the scene with it.
+  useEffect(() => {
+    if (flat) return;
     let cancelled = false;
     let created: WorldScene | null = null;
-    const fallBack = () => {
-      setFlat(true);
-      callbacks.current.onFlat?.();
-    };
     import('./scene/WorldScene')
-      .then(({ WorldScene, webglAvailable }) => {
+      .then(({ WorldScene }) => {
         if (cancelled || !containerRef.current) return;
-        if (!webglAvailable()) {
-          fallBack();
-          return;
-        }
         created = new WorldScene(containerRef.current, {
           onSelect: (id) => callbacks.current.onSelect(id),
           onPlace: (x, y) => callbacks.current.onPlace(x, y),
@@ -87,14 +85,14 @@ export function WorldView(props: WorldViewProps) {
         setScene(created);
       })
       .catch(() => {
-        if (!cancelled) fallBack();
+        if (!cancelled) setFlat(true);
       });
     return () => {
       cancelled = true;
       created?.dispose();
       setScene(null);
     };
-  }, [vista]);
+  }, [flat, vista]);
 
   useEffect(() => {
     scene?.clear();

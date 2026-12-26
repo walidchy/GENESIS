@@ -1,14 +1,12 @@
 /** The live laboratory: a world that plays, pauses and steps, and organisms that can be opened. */
-import { expect, Lab, test } from './support';
+import { expect, Lab, test, worldPicture } from './support';
 
 test('the home page shows a world that is really running', async ({ page }) => {
   await page.goto('/');
   await expect(
     page.getByRole('heading', { level: 1, name: /A laboratory for artificial life/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole('img', { name: 'Live three-dimensional view of the simulated world' }),
-  ).toBeVisible();
+  await expect(await worldPicture(page)).toBeVisible();
 
   // The sentence under the title is read from the engine: its tick moves by itself.
   const account = page.getByText(/organisms are alive/);

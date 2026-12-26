@@ -205,14 +205,14 @@ describe('SimulationPage', () => {
     expect(screen.queryByText('play or pause')).not.toBeInTheDocument();
   });
 
-  it('describes the flat map, and not the 3D controls, where 3D graphics are missing', async () => {
-    // jsdom has no WebGL, as some browsers do not: the flat map stands in for the scene.
+  it('describes the flat map, and not the 3D controls, where the scene cannot be drawn', async () => {
+    // jsdom has no 3D graphics, as some browsers have none worth using: the flat map stands in.
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     vi.stubGlobal('WebSocket', MockSocket);
     renderPage();
     await screen.findByRole('img', { name: 'Live flat map of the simulated world' });
     fireEvent.keyDown(window, { key: '?' });
-    expect(screen.getByText(/drawn as a flat map/)).toBeInTheDocument();
+    expect(screen.getByText(/shown as a flat map/)).toBeInTheDocument();
     expect(screen.queryByText(/Drag to orbit/)).not.toBeInTheDocument();
     expect(screen.queryByText(/The sea and the sky are scenery/)).not.toBeInTheDocument();
   });

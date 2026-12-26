@@ -1,8 +1,9 @@
 /**
- * The flat map: the world on a 2D canvas, for a machine without WebGL. It reads the latest frame
- * from a ref on its own animation loop, so it keeps drawing without re-rendering on every frame
- * message. The ground is painted once per world. It shows positions, the chosen colour mode and
- * the selection, and takes clicks that select an organism or place an event.
+ * The flat map: the world on a 2D canvas, for a browser that cannot draw the 3D scene with
+ * graphics acceleration. It reads the latest frame from a ref on its own animation loop, so it
+ * keeps drawing without re-rendering on every frame message. The ground is painted once per
+ * world. It shows positions, the chosen colour mode and the selection, and takes clicks that
+ * select an organism or place an event.
  */
 import { useEffect, useRef } from 'react';
 

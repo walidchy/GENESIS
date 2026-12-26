@@ -32,11 +32,31 @@ export { expect };
 
 const number = (text: string) => Number(text.replaceAll(',', ''));
 
+/**
+ * The picture of the world this browser is given: the 3D scene where the browser draws with
+ * graphics acceleration, the flat map where it does not. Asked the way the app asks.
+ */
+export async function worldPicture(page: Page): Promise<Locator> {
+  const accelerated = await page.evaluate(() =>
+    Boolean(
+      document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }),
+    ),
+  );
+  return page.getByRole('img', {
+    name: accelerated
+      ? 'Live three-dimensional view of the simulated world'
+      : 'Live flat map of the simulated world',
+  });
+}
+
 /** The live laboratory, as a person uses it. */
 export class Lab {
   constructor(readonly page: Page) {}
 
-  /** Open the lab and wait for its first world. `quality` 3 is the lightest 3D rendering. */
+  /**
+   * Open the lab and wait for its first world. `quality` 3 is the lightest 3D rendering; a
+   * browser without graphics acceleration shows the flat map whatever is asked.
+   */
   static async open(page: Page, options: { preset?: string; quality?: number } = {}): Promise<Lab> {
     const lab = new Lab(page);
     await page.goto(`/world?quality=${options.quality ?? 3}`);

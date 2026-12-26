@@ -1,5 +1,6 @@
 /**
- * Pure rendering helpers for the flat map, the view of the world on a machine without WebGL.
+ * Pure rendering helpers for the flat map, the view of the world in a browser that cannot draw
+ * the 3D scene with graphics acceleration.
  * They are kept out of the component so they can be unit tested. Colour means what the page's
  * legend says: both come from the same definition in `scene/colors`.
  */

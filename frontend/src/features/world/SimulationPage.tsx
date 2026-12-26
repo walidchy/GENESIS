@@ -409,7 +409,7 @@ export function SimulationPage() {
             </dl>
             <p className="mt-3 max-w-72 text-xs leading-relaxed text-mist-400">
               {flat
-                ? 'This browser has no 3D graphics, so the world is drawn as a flat map. Click an organism to select it.'
+                ? 'This browser draws without graphics acceleration, so the world is shown as a flat map. Click an organism to select it. Where a browser has acceleration, the same world is drawn in 3D.'
                 : 'Drag to orbit, right-drag to pan, scroll to zoom, click to select. Height shows how dry the ground is; it does not affect movement.'}
             </p>
             {!flat && (

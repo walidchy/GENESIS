@@ -1,4 +1,4 @@
-/** The lab on a machine without WebGL: the flat map takes over and stays a working instrument. */
+/** The lab in a browser that cannot draw in 3D: the flat map takes over and stays a working instrument. */
 import type { Locator } from '@playwright/test';
 
 import { expect, Lab, test } from './support';

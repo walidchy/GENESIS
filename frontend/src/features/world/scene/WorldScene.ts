@@ -146,6 +146,9 @@ export class WorldScene {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
+      // The page asks before it builds a scene (graphics.ts). Asking again here means a scene
+      // is never drawn in software, even if acceleration went away in between.
+      failIfMajorPerformanceCaveat: true,
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer.setClearColor(this.uniforms.uFog.value);
@@ -664,13 +667,5 @@ export class WorldScene {
       }
     }
     return best;
-  }
-}
-
-export function webglAvailable(): boolean {
-  try {
-    return document.createElement('canvas').getContext('webgl2') !== null;
-  } catch {
-    return false;
   }
 }
