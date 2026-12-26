@@ -11,3 +11,8 @@ under which they should be revisited. Copy [`0000-template.md`](0000-template.md
 | [0004](0004-spatial-hashing.md) | Vectorized uniform spatial hash grid |
 | [0005](0005-separate-simulation-and-rendering-rates.md) | Independent simulation, publication and rendering rates |
 | [0006](0006-structure-of-arrays.md) | Structure-of-arrays population storage |
+| [0007](0007-hand-written-statistics.md) | Statistics written by hand and validated against SciPy |
+| [0008](0008-inherited-and-acquired-state.md) | Inherited and acquired state are stored apart |
+| [0009](0009-every-trait-is-paid-for.md) | Every inherited capacity has an upkeep |
+| [0010](0010-runs-as-units-in-worker-processes.md) | One run is one observation, each in its own process |
+| [0011](0011-one-thread-per-engine.md) | A live engine is used by one thread at a time |

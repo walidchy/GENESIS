@@ -3,8 +3,9 @@
 Energy leaves an organism every tick through four channels:
 
 * **maintenance** — staying alive and alert: a basal cost that grows with body mass (size²),
-  the upkeep of sensing range, and the cost of *being able* to move fast (speed capacity).
-  A frugal metabolism (``metabolic_efficiency`` → 1) discounts maintenance by up to
+  and the upkeep of every capacity the organism inherited, used or not: the reach of its
+  senses, the speed it *could* reach, the age it *could* reach and the temperatures it *could*
+  bear. A frugal metabolism (``metabolic_efficiency`` → 1) discounts maintenance by up to
   :data:`EFFICIENCY_DISCOUNT`, but the same gene slows digestion and maturity elsewhere, so
   there is no free lunch.
 * **movement** — ``movement_rate · size² · speed²``: moving fast is quadratically expensive.
@@ -33,15 +34,24 @@ def maintenance_cost(
     size: FloatArray,
     sensor_range: FloatArray,
     max_speed: FloatArray,
+    lifespan: FloatArray,
+    thermal_tolerance: FloatArray,
     efficiency: FloatArray,
     cfg: MetabolismConfig,
 ) -> FloatArray:
-    """Energy per tick just to exist: basal + sensing + speed capacity, efficiency-discounted."""
+    """Energy per tick just to exist, discounted by metabolic efficiency.
+
+    ``basal · size² + sensing + speed capacity + durability + thermal breadth``. The last two
+    are what keeps a long potential life and a wide comfort band from being free: without
+    them selection could only ever push both genes upwards. Complexity: O(N).
+    """
     basal = cfg.basal_rate * size**2
     sensing = cfg.sensor_rate * (sensor_range / 100.0)
     capacity = cfg.speed_capacity_rate * max_speed
+    durability = cfg.longevity_rate * (lifespan / 1000.0)
+    breadth = cfg.tolerance_rate * (thermal_tolerance / 10.0)
     discount = 1.0 - EFFICIENCY_DISCOUNT * efficiency
-    return (basal + sensing + capacity) * discount
+    return (basal + sensing + capacity + durability + breadth) * discount
 
 
 def movement_cost(size: FloatArray, speed: FloatArray, cfg: MetabolismConfig) -> FloatArray:

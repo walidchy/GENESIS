@@ -7,6 +7,6 @@ experiment record states exactly which implementation produced it.
 
 __version__ = "0.1.0"
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 
 ALGORITHM_VERSIONS: dict[str, str] = {}
