@@ -341,6 +341,57 @@ class LearningConfig(ConfigModel):
         return self
 
 
+class MemoryConfig(ConfigModel):
+    """Places an organism remembers during its life: where it ate, where it was hurt.
+
+    Off unless ``slots`` is above 0. What is remembered is never inherited. The rules are in
+    :mod:`app.organisms.memory`.
+    """
+
+    slots: int = Field(
+        0, ge=0, le=8, description="Places one organism can remember at a time (0 = no memory)."
+    )
+    radius: float = Field(
+        30.0,
+        ge=5,
+        le=500,
+        description=(
+            "Size of a remembered place (u). An experience this close to a remembered place of "
+            "the same kind refreshes that memory instead of taking another slot, and an "
+            "organism within this distance is at the place."
+        ),
+    )
+    decay: float = Field(
+        0.002, ge=0, le=1, description="Share of its strength every memory loses per tick."
+    )
+    disappointment: float = Field(
+        0.03,
+        ge=0,
+        le=1,
+        description=(
+            "Further share of its strength a food memory loses on each tick its owner is at "
+            "the place and sees no food there."
+        ),
+    )
+    forget_below: float = Field(
+        0.05, gt=0, lt=1, description="Strength under which a memory is erased."
+    )
+    upkeep: float = Field(
+        0.001, ge=0, le=5, description="Energy spent per tick for each slot, used or not (EU)."
+    )
+    share: float = Field(
+        1.0,
+        gt=0,
+        le=1,
+        description=(
+            "Share of the founders, and of later migrants, that belong to the marked line: "
+            "they and their descendants have the memory described here, the others have none "
+            "and pay nothing for it. Below 1 the two lines compete in one world. With no "
+            "slots the mark has no effect at all, which makes it a control."
+        ),
+    )
+
+
 class OrganismConfig(ConfigModel):
     initial_population: int = Field(100, ge=0, le=5000, description="Founders at tick 0.")
     max_population: int = Field(
@@ -376,6 +427,7 @@ class OrganismConfig(ConfigModel):
     reproduction: ReproductionConfig = Field(default_factory=ReproductionConfig)
     neural: NeuralConfig = Field(default_factory=NeuralConfig)
     learning: LearningConfig = Field(default_factory=LearningConfig)
+    memory: MemoryConfig = Field(default_factory=MemoryConfig)
     maturity_age: int = Field(
         150, ge=0, le=10000, description="Base age before reproduction (scaled by efficiency)."
     )
@@ -476,6 +528,12 @@ class SimulationConfig(ConfigModel):
             raise ValueError("initial_population plus hunters must not exceed max_population")
         if self.predation.initial_hunters and not self.predation.enabled:
             raise ValueError("initial_hunters needs predation.enabled")
+        if self.organisms.memory.slots and self.organisms.controller not in ("rule", "neural"):
+            # The tabular learners tell situations apart by a fixed set of readings, and what
+            # an organism remembers is not one of them; a random mover reads nothing at all.
+            raise ValueError(
+                "organisms.memory.slots needs a controller that reads memory: 'rule' or 'neural'"
+            )
         return self
 
     def with_overrides(self, overrides: dict[str, Any]) -> SimulationConfig:
