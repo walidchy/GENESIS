@@ -17,7 +17,7 @@ from app.api.errors import register_error_handlers
 from app.api.jobs import ExperimentJobs
 from app.api.routes import experiments, health, sessions
 from app.api.spa import mount_frontend
-from app.core.buildinfo import git_commit
+from app.core.buildinfo import git_commit, source_modified
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.persistence.db import Database
@@ -44,7 +44,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessions = SessionManager(settings.max_live_sessions)
         store = ExperimentStore(database)
         store.interrupt_unfinished()
-        app.state.experiments = ExperimentJobs(store, settings.batch_workers, git_commit())
+        app.state.experiments = ExperimentJobs(
+            store, settings.batch_workers, git_commit(), source_modified()
+        )
         try:
             yield
         finally:

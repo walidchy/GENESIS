@@ -3,7 +3,7 @@
     python -m app.cli run --preset first-life --ticks 2000
     python -m app.cli run --preset neural-minds --ticks 5000 --out run.json
     python -m app.cli presets
-    python -m app.cli experiment ../experiments/mutation-rate.json
+    python -m app.cli experiment ../experiments/food-supply.json
 
 A run builds the engine from a preset (optionally overridden by ``--seed`` or a JSON
 ``--config`` file), advances it, prints periodic progress and a final summary, and can write
@@ -29,7 +29,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from app.core.buildinfo import git_commit
+from app.core.buildinfo import git_commit, source_modified
 from app.experiments.dynamics import compare_dynamics
 from app.experiments.report import render_report
 from app.experiments.runner import (
@@ -122,7 +122,11 @@ def _experiment(args: argparse.Namespace) -> int:
             print(f"\r  runs finished: {done}/{total}", end="", flush=True)
 
     result = run_experiment(
-        spec, workers=args.workers, on_progress=progress, git_commit=git_commit()
+        spec,
+        workers=args.workers,
+        on_progress=progress,
+        git_commit=git_commit(),
+        source_modified=source_modified(),
     )
     say(
         f"\n  {result['provenance']['wall_seconds']} s on {result['provenance']['workers']} workers"

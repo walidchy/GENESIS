@@ -107,6 +107,8 @@ export interface Provenance {
   numpy: string;
   platform: string;
   git_commit: string | null;
+  /** Whether the engine's code differed from that commit. Absent in results stored earlier. */
+  source_modified?: boolean | null;
   workers: number;
   started_at: string;
   finished_at: string;

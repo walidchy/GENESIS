@@ -115,6 +115,7 @@ def test_experiment_command_writes_the_result_and_one_row_per_run(tmp_path, caps
     assert result["analysis"]["primary"]["outcome"]
     commit = result["provenance"]["git_commit"]
     assert commit is None or re.fullmatch(r"[0-9a-f]{40}", commit)
+    assert result["provenance"]["source_modified"] in (None, False, True)
     rows = (out / "tiny-food-test.csv").read_text(encoding="utf-8").strip().splitlines()
     assert len(rows) == 1 + 4
     page = (out / "tiny-food-test.html").read_text(encoding="utf-8")
