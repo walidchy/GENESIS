@@ -73,7 +73,26 @@ const FRAME = {
   births_at: [],
   deaths_at: [],
   new_events: [],
-  metrics: { tick: 5, population: 3, food: 0, births: 2, deaths: 0, hunters: 0, species: 1 },
+  metrics: {
+    tick: 5,
+    population: 3,
+    food: 0,
+    mean_energy: 0.5,
+    mean_age: 5,
+    mean_generation: 1,
+    max_generation: 2,
+    lineages: 3,
+    gene_variance: 0,
+    mean_pairwise_distance: 0,
+    trait_means: {},
+    births: 2,
+    deaths: 0,
+    deaths_by_cause: {},
+    blocked_births: 0,
+    hunters: 0,
+    species: 1,
+    immigrants: 0,
+  },
 };
 
 function reportOf(id: number) {
@@ -114,6 +133,40 @@ class MockSocket {
 function engineSays(message: object) {
   const socket = sockets[sockets.length - 1];
   act(() => socket?.onmessage?.({ data: JSON.stringify(message) } as MessageEvent<string>));
+}
+
+/** A backend that answers every request the page makes, with one world and no history. */
+function stubBackend() {
+  vi.stubGlobal('WebSocket', MockSocket);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: string) => {
+      const url = String(input);
+      const organism = /\/organisms\/(\d+)$/.exec(url);
+      const body = (() => {
+        if (organism) return reportOf(Number(organism[1]));
+        if (url.endsWith('/presets')) return PRESETS;
+        if (url.includes('/timeline')) return TIMELINE;
+        if (url.endsWith('/species')) return { tick: 0, total: 0, living: 0, species: [] };
+        return SUMMARY;
+      })();
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    }),
+  );
+}
+
+/** Render the page against the stubbed backend and wait until its stream is open. */
+async function openWorld() {
+  stubBackend();
+  renderPage();
+  await screen.findByText('Which ways of life persist?');
+  // The stream opens once the session exists, which is after the presets have arrived.
+  await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
 }
 
 function renderPage() {
@@ -216,30 +269,7 @@ describe('SimulationPage', () => {
   });
 
   it('opens an organism from a button or the keyboard, without a click in the world', async () => {
-    vi.stubGlobal('WebSocket', MockSocket);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: string) => {
-        const url = String(input);
-        const organism = /\/organisms\/(\d+)$/.exec(url);
-        const body = (() => {
-          if (organism) return reportOf(Number(organism[1]));
-          if (url.endsWith('/presets')) return PRESETS;
-          if (url.includes('/timeline')) return TIMELINE;
-          if (url.endsWith('/species')) return { tick: 0, total: 0, living: 0, species: [] };
-          return SUMMARY;
-        })();
-        return Promise.resolve(
-          new Response(JSON.stringify(body), {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          }),
-        );
-      }),
-    );
-    renderPage();
-    await screen.findByText('Which ways of life persist?');
-    await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
+    await openWorld();
     fireEvent.click(screen.getByRole('tab', { name: 'Organism' }));
 
     // Before the engine has sent a frame there is nothing to choose from.
@@ -261,6 +291,20 @@ describe('SimulationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Latest generation' }));
     expect(await screen.findByText('Organism 77')).toBeInTheDocument();
+  });
+
+  it('keeps the tick and the measured speed apart, so they are not read as one number', async () => {
+    await openWorld();
+    engineSays({ type: 'frame', data: { ...FRAME, tick: 1, status: 'running', rate: 600 } });
+    // As one run of text this read "tick 1600 ticks/s measured".
+    const tick = await screen.findByText('tick 1');
+    expect(tick.textContent).toBe('tick 1');
+    expect(screen.getByText('600 ticks/s measured').textContent).toBe('600 ticks/s measured');
+
+    // A paused world reports no speed.
+    engineSays({ type: 'frame', data: { ...FRAME, tick: 2, status: 'paused', rate: 0 } });
+    expect((await screen.findByText('tick 2')).textContent).toBe('tick 2');
+    expect(screen.queryByText(/ticks\/s measured/)).not.toBeInTheDocument();
   });
 
   it('offers every instrument of the laboratory by name', async () => {

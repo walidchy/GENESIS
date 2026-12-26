@@ -111,12 +111,14 @@ export function TimelineDock({ sim }: { sim: Simulation }) {
             ))}
           </select>
         </label>
+        {/* Two elements, not one: read as one run of text, "tick 1" and "600 ticks/s" became
+            "tick 1600 ticks/s" for a screen reader and for anything copied from the page. */}
         <p className="data text-xs text-mist-300">
           tick {(live?.tick ?? summary?.tick ?? 0).toLocaleString('en-US')}
-          {running && live && live.rate > 0 && (
-            <span className="ml-2 text-mist-400">{Math.round(live.rate)} ticks/s measured</span>
-          )}
         </p>
+        {running && live && live.rate > 0 && (
+          <p className="data text-xs text-mist-400">{Math.round(live.rate)} ticks/s measured</p>
+        )}
         <div className="ml-auto hidden md:block">
           <ChartLegend series={series} />
         </div>
