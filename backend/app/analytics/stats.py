@@ -124,6 +124,15 @@ class TestResult:
     n: tuple[int, ...] = ()
     notes: tuple[str, ...] = field(default_factory=tuple)
 
+    def __post_init__(self) -> None:
+        # A result holds plain Python numbers, whatever NumPy scalars the arithmetic produced.
+        for name in ("statistic", "p_value", "effect_size", "estimate", "ci_low", "ci_high"):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, float(value))
+        object.__setattr__(self, "df", tuple(float(d) for d in self.df))
+        object.__setattr__(self, "n", tuple(int(size) for size in self.n))
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -235,7 +244,9 @@ def _groups(groups: Sequence[ArrayLike], minimum: int = 2) -> list[FloatArray]:
 def one_way_anova(groups: Sequence[ArrayLike]) -> TestResult:
     """One-way analysis of variance: ``F = (SSB / (k - 1)) / (SSW / (N - k))``.
 
+    It assumes that every group has the same variance; :func:`welch_anova` does not.
     The effect size is eta squared, the share of the total variance between groups.
+    Complexity: O(N) for N observations.
     """
     samples = _groups(groups)
     everything = np.concatenate(samples)
@@ -258,6 +269,55 @@ def one_way_anova(groups: Sequence[ArrayLike]) -> TestResult:
         df=(float(df1), float(df2)),
         effect="eta squared",
         effect_size=float(between / total) if total > 0 else 0.0,
+        n=tuple(int(s.size) for s in samples),
+    )
+
+
+def welch_anova(groups: Sequence[ArrayLike]) -> TestResult:
+    """Welch's analysis of variance: do several means differ, whatever their variances?
+
+    Each group mean is weighted by its precision ``w = n / s²``, so a noisy group counts for
+    less. With ``W = Σw``, the weighted mean ``m_w = Σ w m / W`` and
+    ``Λ = Σ (1 - w / W)² / (n - 1)``::
+
+        F = [Σ w (m - m_w)² / (k - 1)] / [1 + 2 (k - 2) Λ / (k² - 1)]
+
+    is referred to an F distribution with ``k - 1`` and ``(k² - 1) / (3 Λ)`` degrees of freedom
+    (Welch, 1951). The second is rarely a whole number. With two groups ``F`` is the square of
+    Welch's t and the p-value is the same.
+
+    The effect size is eta squared ``SSB / SST``, the share of the sample's total variance that
+    lies between the group means. It describes the sample and assumes nothing.
+
+    Raises ``ValueError`` if a group has no variance: its weight would be infinite.
+    Complexity: O(N) for N observations.
+    """
+    samples = _groups(groups)
+    k = len(samples)
+    sizes = np.array([s.size for s in samples], dtype=np.float64)
+    means = np.array([s.mean() for s in samples])
+    variances = np.array([s.var(ddof=1) for s in samples])
+    if (variances == 0).any():
+        raise ValueError("Welch's ANOVA is undefined when a group has no variance")
+    weights = sizes / variances
+    total_weight = weights.sum()
+    weighted_mean = float((weights * means).sum() / total_weight)
+    spread = float(((1.0 - weights / total_weight) ** 2 / (sizes - 1.0)).sum())
+    df1 = k - 1.0
+    df2 = (k * k - 1.0) / (3.0 * spread)
+    numerator = float((weights * (means - weighted_mean) ** 2).sum()) / df1
+    f = numerator / (1.0 + 2.0 * (k - 2.0) * spread / (k * k - 1.0))
+    everything = np.concatenate(samples)
+    grand = everything.mean()
+    between = float((sizes * (means - grand) ** 2).sum())
+    total = float(((everything - grand) ** 2).sum())
+    return TestResult(
+        test="Welch's ANOVA",
+        statistic=f,
+        p_value=f_sf(f, df1, df2),
+        df=(df1, float(df2)),
+        effect="eta squared",
+        effect_size=between / total if total > 0 else 0.0,
         n=tuple(int(s.size) for s in samples),
     )
 

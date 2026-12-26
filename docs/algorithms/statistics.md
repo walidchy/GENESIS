@@ -53,7 +53,8 @@ Quantiles use linear interpolation between order statistics (NumPy's default).
 | Student's t | the same, assuming one variance | Hedges' g | `ttest_ind` |
 | Paired t | the same seeds under two conditions | Cohen's dz, CI of the mean difference | `ttest_rel` |
 | Mann–Whitney U | does one group tend to give larger values? | Cliff's delta | `mannwhitneyu` |
-| One-way ANOVA | do several group means differ? | eta squared | `f_oneway` |
+| Welch's ANOVA | do several group means differ? (variances not assumed equal) | eta squared | `f_oneway(equal_var=False)` |
+| One-way ANOVA | the same question, assuming equal variances | eta squared | `f_oneway` |
 | Kruskal–Wallis H | do several groups share one distribution? (ranks) | epsilon squared | `kruskal` |
 | Brown–Forsythe | do the groups have equal variances? | | `levene(center="median")` |
 | Chi-square | are two classifications independent? | Cramér's V | `chi2_contingency(correction=False)` |
@@ -65,6 +66,14 @@ Details that matter:
 
 - **Mann–Whitney** uses the exact null distribution when there are no ties and `n1 · n2 ≤ 400`,
   otherwise the normal approximation with tie and continuity corrections.
+- **Welch's ANOVA** weights each group mean by its precision `w = n / s²`. With `W = Σw`, the
+  weighted mean `m_w = Σ w m / W` and `Λ = Σ (1 − w/W)² / (n − 1)`, the statistic
+  `F = [Σ w (m − m_w)² / (k − 1)] / [1 + 2(k − 2)Λ / (k² − 1)]` is referred to an F distribution
+  with `k − 1` and `(k² − 1) / (3Λ)` degrees of freedom. The second is rarely a whole number
+  and is printed with one decimal. With two groups it is exactly Welch's t, squared. It is
+  undefined when a group has no variance at all (the weight would be infinite).
+- **Eta squared** is `SSB / SST`, the share of the sample's variance that lies between the
+  group means. It describes the sample; it is the same number under either ANOVA.
 - **Kruskal–Wallis** and the ranks are tie-corrected.
 - **Chi-square** applies no Yates correction and adds a note when an expected count is below 5,
   where the approximation becomes unreliable.
@@ -87,13 +96,29 @@ correction costs less power. Differences are reported as condition minus control
 1. Summarise each condition (n, mean, standard deviation, confidence interval).
 2. State the null and the alternative hypothesis in words.
 3. Two conditions: Welch's t (paired t if the design is paired), with Mann–Whitney U as a
-   check that needs no normality. Three or more: one-way ANOVA, with Kruskal–Wallis as the
+   check that needs no normality. Three or more: Welch's ANOVA, with Kruskal–Wallis as the
    rank-based check, then Holm-adjusted pairs (or planned comparisons with the control).
 4. Report what could be checked of the assumptions: Brown–Forsythe for equal variances when
    every condition has at least three runs, and a plain statement that normality cannot be
    judged from a handful of runs.
 5. Decide at the chosen `alpha` and write the interpretation, with cautions: when the primary
-   test and the rank-based check disagree, when variances differ, when groups are small.
+   test and the rank-based check disagree, when groups are small, when a condition has no
+   variance.
+
+**Why Welch's test for several conditions too.** Conditions in this simulator rarely vary
+equally: a world with four times the food has a larger population and a larger spread between
+runs, and a condition in which most runs die out is spread quite differently from one in which
+none does. The classical ANOVA pools the variances and is wrong in both directions when they
+differ; Welch's version costs a little power when they happen to be equal and is right
+otherwise. The two-condition test was already Welch's, for the same reason. Brown–Forsythe is
+still computed and shown, as a description of the data and no longer as a condition of the
+test.
+
+**When a condition has no variance.** If every run of a condition gave the same value (every
+run died out, say, so the population was 0 each time), Welch's ANOVA cannot weigh that
+condition. The comparison then shows the classical one-way ANOVA and says so in a caution,
+with the advice to rely on the rank-based check and on the pairwise comparisons, which a
+constant condition does not break.
 
 A p-value below 0.001 is written `p < 0.001`, never `p = 0.000`.
 
@@ -116,6 +141,8 @@ meaningless.
 
 - B. L. Welch, "The generalization of Student's problem when several different population
   variances are involved", *Biometrika* 34, 28–35, 1947.
+- B. L. Welch, "On the comparison of several mean values: an alternative approach",
+  *Biometrika* 38, 330–336, 1951.
 - H. B. Mann and D. R. Whitney, "On a test of whether one of two random variables is
   stochastically larger than the other", *Annals of Mathematical Statistics* 18, 50–60, 1947.
 - W. H. Kruskal and W. A. Wallis, "Use of ranks in one-criterion variance analysis", *Journal

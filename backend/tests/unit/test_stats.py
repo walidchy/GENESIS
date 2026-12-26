@@ -111,6 +111,54 @@ def test_anova_kruskal_and_brown_forsythe_match_scipy(seed):
     assert spread.p_value == pytest.approx(ref.pvalue, rel=RTOL)
 
 
+@pytest.mark.parametrize("seed", range(6))
+def test_welch_anova_matches_scipy(seed):
+    # unequal sizes and very unequal spreads: the case the classical test is not made for
+    groups = samples(seed, sizes=(6, 9, 5, 11), shift=0.5, scale=(1.0, 4.0, 0.3))
+    ours, ref = st.welch_anova(groups), sp.f_oneway(*groups, equal_var=False)
+    assert ours.test == "Welch's ANOVA"
+    assert ours.statistic == pytest.approx(ref.statistic, rel=RTOL)
+    assert ours.p_value == pytest.approx(ref.pvalue, rel=RTOL)
+    assert ours.df[0] == 3.0
+    assert 0.0 < ours.df[1] < 27.0  # never more than the classical N - k, usually far fewer
+    assert ours.effect_size == pytest.approx(st.one_way_anova(groups).effect_size)
+    assert ours.n == (6, 9, 5, 11)
+
+
+def test_welch_anova_of_two_groups_is_welch_t_squared():
+    a, b = samples(11, sizes=(7, 13), scale=(0.4, 2.5))
+    anova, t = st.welch_anova([a, b]), st.welch_t(a, b)
+    assert anova.statistic == pytest.approx(t.statistic**2)
+    assert anova.df == pytest.approx((1.0, t.df[0]))
+    assert anova.p_value == pytest.approx(t.p_value)
+
+
+def test_welch_anova_needs_variance_in_every_group():
+    with pytest.raises(ValueError, match="no variance"):
+        st.welch_anova([[1.0, 2.0, 3.0], [5.0, 5.0, 5.0], [2.0, 4.0, 9.0]])
+    with pytest.raises(ValueError):
+        st.welch_anova([[1.0, 2.0, 3.0]])
+
+
+def test_a_result_holds_plain_python_numbers():
+    groups = samples(2, sizes=(6, 9, 5), scale=(1.0, 2.0, 0.5))
+    results = [
+        st.welch_t(groups[0], groups[1]),
+        st.mann_whitney_u(groups[0], groups[1]),
+        st.one_way_anova(groups),
+        st.welch_anova(groups),
+        st.kruskal_wallis(groups),
+        st.brown_forsythe(groups),
+        st.chi_square([[8, 2], [3, 7]]),
+        st.pearson_r(groups[0], groups[1][:6]),
+    ]
+    for result in results:
+        numbers = [result.statistic, result.p_value, *result.df]
+        numbers += [v for v in (result.effect_size, result.estimate) if v is not None]
+        assert all(type(value) is float for value in numbers), result.test
+        assert all(type(size) is int for size in result.n), result.test
+
+
 def test_kruskal_wallis_corrects_for_ties():
     groups = [[1, 2, 2, 3, 3, 3], [2, 3, 4, 4, 5], [3, 3, 5, 6, 6, 7]]
     ours, ref = st.kruskal_wallis(groups), sp.kruskal(*groups)

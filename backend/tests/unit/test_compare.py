@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import numpy as np
 import pytest
@@ -48,11 +49,15 @@ def test_small_samples_and_disagreeing_tests_raise_cautions():
     assert any("disagrees" in caution for caution in outlier["cautions"])
 
 
-def test_three_conditions_use_anova_and_holm_corrected_pairs():
+def test_three_conditions_use_welch_anova_and_holm_corrected_pairs():
     groups = {"low": draw(5, 4.0), "mid": draw(6, 4.2), "high": draw(7, 8.0)}
     report = compare_groups(groups, outcome="mean speed")
-    assert report["primary"]["test"] == "One-way ANOVA"
+    assert report["primary"]["test"] == "Welch's ANOVA"
+    assert report["primary"]["p_value"] == stats.welch_anova(list(groups.values())).p_value
     assert report["check"]["test"] == "Kruskal–Wallis H"
+    # the second degree of freedom is not a whole number, and is not printed as one
+    assert re.search(r"Welch's ANOVA F\(2, \d+\.\d\) = ", report["interpretation"])
+    assert type(report["check"]["p_value"]) is float
     assert [(p["a"], p["b"]) for p in report["pairwise"]] == [
         ("low", "mid"),
         ("low", "high"),
@@ -65,15 +70,39 @@ def test_three_conditions_use_anova_and_holm_corrected_pairs():
     assert "low vs high" in report["interpretation"]
 
 
-def test_unequal_spread_is_flagged_for_anova_only():
-    wide = {"a": draw(1, 0.0, 12, 0.2), "b": draw(2, 0.0, 12, 0.2), "c": draw(3, 0.0, 12, 9.0)}
+def spread_assumption(report: dict) -> dict:
+    return next(a for a in report["assumptions"] if a["name"].startswith("Similar spread"))
+
+
+def test_unequal_spread_is_reported_and_not_assumed_away():
+    # two tight conditions that differ, and one so noisy that it drowns them in a pooled test
+    wide = {"a": draw(1, 0.0, 12, 0.2), "b": draw(2, 0.5, 12, 0.2), "c": draw(3, 0.0, 12, 9.0)}
     report = compare_groups(wide)
-    spread = next(a for a in report["assumptions"] if a["name"].startswith("Similar spread"))
-    assert spread["status"] == "violated"
-    assert any("spreads differ" in caution for caution in report["cautions"])
+    assert report["variance_check"]["p_value"] < 0.05  # the spreads do differ
+    assert spread_assumption(report)["status"] == "not required"
+    assert "Welch's ANOVA does not assume equal variances" in spread_assumption(report)["detail"]
+    # pooling the variances hides the difference between a and b; weighting by precision does not
+    assert stats.one_way_anova(list(wide.values())).p_value > 0.05
+    assert report["primary"]["p_value"] < 0.05
     two = compare_groups({"a": wide["a"], "c": wide["c"]})
-    spread = next(a for a in two["assumptions"] if a["name"].startswith("Similar spread"))
-    assert spread["status"] == "not required"
+    assert spread_assumption(two)["status"] == "not required"
+
+
+def test_a_condition_without_variance_is_tested_by_the_classical_anova():
+    groups = {"a": draw(1, 4.0, 8), "dead": [0.0] * 8, "c": draw(3, 5.0, 8)}
+    report = compare_groups(groups, outcome="population")
+    assert report["primary"]["test"] == "One-way ANOVA"
+    assert report["primary"]["df"] == (2.0, 21.0)
+    assert "F(2, 21) = " in report["interpretation"]
+    assert any("Every run of dead gave the same value" in c for c in report["cautions"])
+    assert spread_assumption(report)["status"] in ("violated", "plausible")
+    assert "classical ANOVA assumes equal variances" in spread_assumption(report)["detail"]
+    # the pairs are still Welch tests, which a constant condition does not break
+    assert [p["significant"] for p in report["pairwise"]] == [True, False, True]
+
+    flat = compare_groups({"a": [1.0] * 4, "b": [1.0] * 4, "c": [1.0] * 4})
+    assert not flat["significant"]
+    assert any("no run-to-run variation" in caution for caution in flat["cautions"])
 
 
 def test_paired_comparison_uses_the_seed_by_seed_differences():
