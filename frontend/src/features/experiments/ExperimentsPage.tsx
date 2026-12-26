@@ -146,7 +146,6 @@ export function ExperimentsPage() {
             <ResultView
               key={shown.id}
               detail={shown}
-              outcomes={outcomes}
               onCancel={() => void experimentsApi.cancel(shown.id).catch(() => undefined)}
               onDelete={() => void remove(shown.id)}
             />

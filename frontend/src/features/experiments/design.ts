@@ -5,7 +5,13 @@
  * condition and everything else is held equal, so a difference in the outcome can be attributed
  * to that parameter.
  */
-import type { ExperimentSpec, Parameter, ParameterValue } from '../../types/experiments';
+import type {
+  ExperimentResult,
+  ExperimentSpec,
+  Outcome,
+  Parameter,
+  ParameterValue,
+} from '../../types/experiments';
 
 export const MAX_TOTAL_TICKS = 6_000_000;
 export const MAX_CONDITIONS = 8;
@@ -175,6 +181,17 @@ export function readSpecFile(text: string): ExperimentSpec {
     );
   }
   return spec as ExperimentSpec;
+}
+
+/**
+ * The outcomes a finished result holds, in its own words.
+ *
+ * A stored result keeps the label, unit and description its engine gave to each outcome. A later
+ * engine may measure more, or give a name another meaning, so a result is read with its own
+ * vocabulary and never with today's list.
+ */
+export function measuredOutcomes(result: Pick<ExperimentResult, 'outcomes'>): Outcome[] {
+  return Object.entries(result.outcomes).map(([key, described]) => ({ key, ...described }));
 }
 
 export function formatValue(value: number): string {
