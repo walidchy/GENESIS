@@ -17,7 +17,7 @@ def _create(client: TestClient, **body) -> dict:
 
 def test_list_presets(client: TestClient) -> None:
     body = client.get("/api/v1/presets").json()
-    assert len(body) == 17
+    assert len(body) == 18
     assert any(p["slug"] == "first-life" for p in body)
 
 

@@ -11,8 +11,8 @@ from app.simulation.presets import PRESETS, get_preset, list_presets
 
 def test_presets_have_distinct_slugs() -> None:
     presets = list_presets()
-    assert len(presets) == 17
-    assert len({p.slug for p in presets}) == 17
+    assert len(presets) == 18
+    assert len({p.slug for p in presets}) == 18
 
 
 def test_first_life_is_available_and_named() -> None:

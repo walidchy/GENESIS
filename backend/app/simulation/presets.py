@@ -215,6 +215,26 @@ _DEFS: tuple[Preset, ...] = (
             organisms={"initial_population": 110, "max_population": 900, "controller": "hybrid"},
         ),
     ),
+    # The world of the experiment "Memory in competition" (docs/research/memory.md). Over twelve
+    # runs of 6,000 ticks the remembering line ended at 0.93 of the population on average. One
+    # run is not that average: with this preset's own seed (engine 0.3.0) the line falls to a
+    # quarter of the population by tick 6,000 and is back at three quarters by tick 15,000.
+    Preset(
+        "remembered-places",
+        "Remembered places",
+        "Half of the founders remember where they ate. Does their line take over?",
+        _config(
+            name="Remembered places",
+            world=_THIN_WORLD["world"],
+            resources={**_THIN_WORLD["resources"], "patchiness": 3.0},
+            organisms={
+                "initial_population": 110,
+                "max_population": 900,
+                "controller": "rule",
+                "memory": {"slots": 4, "share": 0.5},
+            },
+        ),
+    ),
     Preset(
         "random-walk",
         "Random walk",
