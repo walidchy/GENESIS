@@ -11,6 +11,8 @@ const TRAITS: [string, string][] = [
   ['trait_max_speed', 'Top speed (u/tick)'],
   ['trait_sensor_range', 'Sight (u)'],
   ['trait_carnivory', 'Carnivory'],
+  ['trait_lifespan', 'Inherited lifespan (ticks)'],
+  ['trait_thermal_tolerance', 'Heat and cold tolerance (°)'],
 ];
 
 const CAUSES: [string, string][] = [

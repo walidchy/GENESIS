@@ -56,8 +56,15 @@ _TRAIT_UNITS = {
     "max_speed": "u/tick",
     "sensor_range": "u",
     "metabolic_efficiency": "",
+    "lifespan": "ticks",
+    "thermal_tolerance": "degrees",
     "carnivory": "",
 }
+
+# Trait outcomes are named ``mean_<gene>``. The gene ``lifespan`` is the inherited maximum age,
+# and its label says so: "mean lifespan" would be read as how long organisms lived, which is
+# ``mean_age_at_death``.
+_TRAIT_LABELS = {"lifespan": "Mean inherited lifespan"}
 
 OUTCOMES: dict[str, Outcome] = {
     outcome.key: outcome
@@ -121,11 +128,12 @@ OUTCOMES: dict[str, Outcome] = {
         ),
         Outcome("births", "Births", "", "All births during the run.", _final("births")),
         Outcome(
-            "mean_lifespan",
-            "Mean lifespan",
+            "mean_age_at_death",
+            "Mean age at death",
             "ticks",
-            "Mean age at death of the organisms that died during the run (0 if none did).",
-            _final("mean_lifespan"),
+            "Mean age at death of the organisms that died during the run (0 if none did). "
+            "How long organisms lived, as opposed to the lifespan they inherited.",
+            _final("mean_age_at_death"),
         ),
         Outcome(
             "starvation_deaths",
@@ -159,7 +167,7 @@ OUTCOMES: dict[str, Outcome] = {
         *(
             Outcome(
                 f"mean_{trait}",
-                f"Mean {trait.replace('_', ' ')}",
+                _TRAIT_LABELS.get(trait, f"Mean {trait.replace('_', ' ')}"),
                 _TRAIT_UNITS.get(trait, ""),
                 f"Population mean of the inherited trait {trait} in the last living sample.",
                 _trait(trait),

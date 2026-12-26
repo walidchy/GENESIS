@@ -18,7 +18,17 @@ from app.organisms.population import Population
 
 FloatArray = NDArray[np.float64]
 
-KEY_TRAITS = ("size", "max_speed", "sensor_range", "metabolic_efficiency", "carnivory")
+# The inherited traits whose population means are sampled over time. ``lifespan`` here is the
+# inherited maximum age, which is not how long organisms actually live (``mean_age_at_death``).
+KEY_TRAITS = (
+    "size",
+    "max_speed",
+    "sensor_range",
+    "metabolic_efficiency",
+    "lifespan",
+    "thermal_tolerance",
+    "carnivory",
+)
 
 
 def mean_pairwise_distance(genes: FloatArray, gen: np.random.Generator, sample_size: int) -> float:
