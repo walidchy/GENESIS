@@ -17,3 +17,4 @@ under which they should be revisited. Copy [`0000-template.md`](0000-template.md
 | [0010](0010-runs-as-units-in-worker-processes.md) | One run is one observation, each in its own process |
 | [0011](0011-one-thread-per-engine.md) | A live engine is used by one thread at a time |
 | [0012](0012-memory-through-senses-and-a-marked-line.md) | Memory acts through senses, and is measured against an inert mark |
+| [0013](0013-the-scene-needs-graphics-acceleration.md) | The 3D scene is drawn only with graphics acceleration |

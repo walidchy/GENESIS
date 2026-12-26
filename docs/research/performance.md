@@ -8,7 +8,8 @@ it is called cheap.
 **In short.** The preset worlds run at 200 to 730 ticks per second with the engine alone. The
 time of a tick grows in proportion to the population, about 2.7 microseconds per organism
 plus a fixed 0.7 ms, and one process keeps 60 ticks per second up to about 4,000 organisms.
-Two fifths of that time is spent finding neighbours.
+Two fifths of that time is spent finding neighbours. A browser that draws the 3D scene in
+software slows the engine beside it tenfold, so such a browser is given the flat map.
 
 ## What was measured, and on what
 
@@ -158,6 +159,48 @@ supports is narrower than "free": on this machine the new scene stays above 60 p
 second at every level. It was measured at one window size and with the world paused. The
 built application, measured afterwards with the script below, read 72 to 74 at every level.
 
+## A browser that draws in software
+
+A browser without graphics acceleration (a virtual machine, a remote desktop, acceleration
+turned off in the settings, the Linux runner of continuous integration) still offers WebGL
+and draws it with the processor. The browser tests failed on such a runner, and the reason
+was measured on the laptop by starting the same browser with `--disable-gpu`. The lab at 1440
+by 900, `living-planet` at the highest speed, the scene at its lightest rendering level, on
+mains power:
+
+| | Scene, graphics processor | Scene, drawn in software | Flat map, same software browser |
+|---|---|---|---|
+| Engine, ticks per second | 39 | 4, between 1 and 9 from one second to the next | 66 |
+| Frames the page received per second | 21 to 25 | 1 to 7 | 22 to 26 |
+| Pictures drawn per second | 60 to 63 | 9 to 20 | 16 to 19 |
+| Main thread held by tasks over 50 ms | none | 1.0 to 2.5 s in every second | none |
+| A click on Pause was handled in | 87, 92 ms | 1.4, 1.9, 2.3 s | 89 ms |
+| The page then said "paused" after | 40, 51 ms | 0.2, 0.6, 2.1 s | 94 ms |
+
+The middle column is commit `0e49059`, the last one that drew the scene in software: three
+runs of 12, 15 and 40 seconds. The other two are single runs of 12 seconds.
+
+The surprise is the first row. The engine is a separate program, and it was the one that
+slowed down. With timers put round the session's loop for this measurement (they are not in
+the code), one batch of engine work took 31 to 33 ms beside the accelerated scene and 100 to
+2,200 ms beside the software one, and the server's event loop woke 6 ms late on average in
+the first case and 70 to 1,580 ms late in the second. It is not ordinary load: a second
+Python process stepping the same world at the same moment took 10.3 ms per tick against 8.3 ms
+alone, and 12 or 24 busy processes beside the accelerated scene left a batch at 31 to 44 ms.
+Why the software renderer does this to a server whose work passes between two threads, and
+not to one busy thread, was not established.
+
+So the scene is no longer drawn in software: the page asks the browser first, and shows the
+flat map where the answer is no
+([decision 0013](../decisions/0013-the-scene-needs-graphics-acceleration.md)). That is the
+third column. The browser test of a branch, which on four slow cores failed two times in
+three after waiting two minutes for its world to reach tick 240, passes there in ten seconds.
+
+The scene has a price where it is accelerated too. At the rendering level the laptop settles
+on by itself, one run of twelve seconds read 14 to 32 engine ticks per second with the scene
+(25 on average, 32 to 39 pictures per second) and 47 to 73 with the flat map (65 on average).
+What takes the difference was not investigated.
+
 ## Experiments
 
 A multi-seed experiment runs its worlds in separate worker processes
@@ -171,9 +214,13 @@ reported as performance.
 
 ## What this does not show
 
-- **Frame rate.** Nothing here measures the browser. The renderer and the WebSocket have their
-  own costs, and the simulation rate, the publication rate and the drawing rate are separate
+- **The browser, beyond two sections.** Only the sea and the sky and the software browser
+  were measured with a page open. Everything else is the engine alone: the renderer and the
+  WebSocket have their own costs, and the simulation rate, the publication rate and the
+  drawing rate are separate
   ([decision 0005](../decisions/0005-separate-simulation-and-rendering-rates.md)).
+- **The runner itself.** The software browser was measured on the laptop, under Windows. On
+  the Linux runner only the outcome of the tests is known.
 - **Other machines.** One laptop. A desktop processor or a different NumPy build will differ.
 - **Power states in general.** One measurement on battery. How much slower depends on the
   charge, the power plan and the temperature of the machine, none of which was varied.
@@ -205,3 +252,13 @@ node scripts/framerate.mjs
 
 It prints one row per level and the graphics adapter that drew them. To cost a change to the
 scene, run it before the change and after it.
+
+Whether the engine and the page keep up with each other while a world runs:
+
+```powershell
+node scripts/keepup.mjs                    # the browser as it is
+node scripts/keepup.mjs 12 --disable-gpu   # a browser that draws in software
+```
+
+It prints one row per second, how long a pause takes to show, and which picture of the world
+the browser was given.
