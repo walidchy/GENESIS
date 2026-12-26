@@ -7,6 +7,7 @@ import json
 import numpy as np
 import pytest
 
+from app.analytics.history import metric_series
 from app.analytics.inspect import inspect_organism
 from app.neural.network import forward
 from app.simulation.config import EventSpec, SimulationConfig
@@ -123,3 +124,15 @@ def test_the_report_says_where_an_organism_is_and_which_way_it_faces() -> None:
     body = inspect_organism(engine, int(pop.id[3]))["body"]
     assert (body["x"], body["y"]) == (round(float(pop.x[3]), 1), round(float(pop.y[3]), 1))
     assert body["heading"] == round(float(pop.heading[3]), 3)
+
+
+def test_the_series_of_a_run_are_the_samples_the_engine_recorded() -> None:
+    engine = _engine()
+    engine.run(40)
+    series = metric_series(engine.history, points=1000)
+    assert series["tick"] == [row["tick"] for row in engine.history]
+    for name in ("population", "food", "memories", "marked_share"):
+        assert series[name] == [round(row[name], 4) for row in engine.history]
+    # Nobody remembers anything here and every founder counts as marked.
+    assert set(series["memories"]) == {0.0}
+    assert set(series["marked_share"]) == {1.0}
