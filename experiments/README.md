@@ -27,6 +27,7 @@ written up in `docs/research/`.
 | `cost-of-a-long-life.json` | Does paying upkeep for a long potential life make populations evolve shorter inherited lifespans? | 3 × 8 × 20,000 |
 | `memory-in-competition.json` | Where food grows in patches, does a line that remembers where it ate take over from a line that does not, when both live off the same food? | 3 × 12 × 6,000 |
 | `memory-even-food.json` | Does the remembering line still gain when food grows evenly everywhere? | 3 × 12 × 6,000 |
+| `memory-even-food-more-seeds.json` | The same question on 24 new worlds, written after the first run left it open | 3 × 24 × 6,000 |
 | `memory-whole-population.json` | Does a world carry more organisms when all of them remember where they ate than when none does? | 3 × 10 × 5,000 |
 
 Each design names one primary outcome and, where it has one, a control condition that the
