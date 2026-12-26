@@ -118,6 +118,7 @@ class Session:
         await self.run(lambda: self.engine.trigger(spec))
         if self.status == "stopped" and not self._closed:
             self.status = "paused"  # an extinct world can be resettled
+            await self._broadcast()
 
     async def reset(self, config: SimulationConfig | None = None) -> None:
         await self._halt()
@@ -279,6 +280,10 @@ class Session:
                 self._publish(message)
             await asyncio.sleep(max(0.002, 1.0 / FPS - (clock() - started)))
         self.rate = 0.0
+        if self.status == "paused" and self._subscribers:
+            # A pause usually lands between two batches, after the last frame went out saying
+            # "running". Without this frame a viewer would go on showing a run in progress.
+            await self._broadcast()
 
     async def _halt(self) -> None:
         self.status = "stopped"
