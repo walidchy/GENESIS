@@ -9,11 +9,13 @@ same commit.
 |---|---|
 | [Inherited traits and what they cost](traits-and-costs.md) | the eleven genes, the energy budget, why no trait is free, reproduction |
 | [Learning within a lifetime](learning.md) | tabular Q-learning, inborn tables, what is inherited and what is acquired |
+| [A memory of places](memory.md) | what is remembered and forgotten, its upkeep, the six memory senses, the marked line and its control |
 | [Statistics](statistics.md) | the unit of analysis, distribution functions, every test and its SciPy reference, the guided comparison |
 | [Survival analysis](survival-analysis.md) | censored runs, Kaplan–Meier curves, the log-rank test |
 | [Population dynamics](population-dynamics.md) | hunters and grazers against the Lotka–Volterra model |
 
 Decisions about how the system is built are recorded in [`../decisions/`](../decisions/).
+What the experiments run with these rules found is in [`../research/`](../research/).
 
 ## Conventions
 

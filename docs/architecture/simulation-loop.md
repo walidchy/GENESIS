@@ -11,21 +11,22 @@ Code: `backend/app/simulation/engine.py` (`Engine.step`).
 ```mermaid
 flowchart TD
     A[0 · Events<br/>start scheduled and triggered events, derive this tick's climate] --> B[1 · Index<br/>food and organisms, for nearest-neighbour queries]
-    B --> C[2 · Sense<br/>fourteen normalised senses per organism]
+    B --> C[2 · Sense<br/>fourteen normalised senses per organism, six more where organisms remember]
     C --> D[3 · Decide<br/>the controller maps senses to turn, throttle, eat]
     D --> E[4 · Move<br/>turn, accelerate, step, walls and rocks]
     E --> F[5 · Metabolise<br/>upkeep, movement, heat or cold, damage, healing]
     F --> G[6 · Hunt<br/>hunters in contact strike grazers]
     G --> H[7 · Feed<br/>organisms touching food eat it]
-    H --> I[8 · Observe<br/>a learner is told what its action led to]
-    I --> J[9 · Reproduce<br/>eligible organisms leave a mutated child]
-    J --> K[10 · Die<br/>remove the dead, record one cause each]
-    K --> L[11 · Advance<br/>age, digestion and reproduction timers]
-    L --> M[12 · Regrow<br/>the food field regenerates]
+    H --> R[8 · Remember<br/>memories fade, a meal or a loss of health is stored<br/>only in a world with memory]
+    R --> I[9 · Observe<br/>a learner is told what its action led to]
+    I --> J[10 · Reproduce<br/>eligible organisms leave a mutated child]
+    J --> K[11 · Die<br/>remove the dead, record one cause each]
+    K --> L[12 · Advance<br/>age, digestion and reproduction timers]
+    L --> M[13 · Regrow<br/>the food field regenerates]
     M --> N[Every 50 ticks: update species · every 10 ticks: sample metrics]
 ```
 
-Three details of the order matter:
+Four details of the order matter:
 
 - **A learner observes before anyone reproduces.** The energy a parent gives its child is an
   investment, not a loss its last action should be blamed for.
@@ -34,6 +35,10 @@ Three details of the order matter:
   energy went to the hunter, and it no longer eats.
 - **One cause per death**, the first that applies: killed by a hunter, starved, damaged by the
   environment, old age.
+- **An organism recalls before it acts and stores after it has eaten.** The memory senses of a
+  tick read the memories as the previous tick left them. Storing comes after feeding: fading
+  first, then the tick's meal or loss of health at full strength
+  ([a memory of places](../algorithms/memory.md)).
 
 ## Determinism
 
@@ -84,6 +89,7 @@ births are counted, so a result that the cap decided can be recognised as such.
 | Sense | O(N·K + C): K neighbouring cells per organism, C candidates actually compared |
 | Decide | O(N) for random, rule and tabular controllers; O(N·P) for neural networks |
 | Move, metabolise, advance | O(N) |
+| Remember, and the memory senses | O(N · slots) |
 | Hunt, feed | O(Q·K + C) for the Q organisms that strike or try to eat |
 | Reproduce | O(B·(G + P)) for B births |
 | Die | O(N · columns) when anyone died: the arrays are compacted |
