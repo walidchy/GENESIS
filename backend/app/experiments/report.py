@@ -599,7 +599,15 @@ def _reproducibility(result: dict) -> str:
     key = result["spec"]["primary_outcome"]
     facts = [
         ("Engine", f"GENESIS {_e(provenance.get('engine_version', '–'))}"),
-        ("Source commit", f"<code>{_e(provenance.get('git_commit') or 'not recorded')}</code>"),
+        (
+            "Source commit",
+            f"<code>{_e(provenance.get('git_commit') or 'not recorded')}</code>"
+            + (
+                ", with changes to the engine's code that were not committed"
+                if provenance.get("source_modified")
+                else ""
+            ),
+        ),
         (
             "Python / NumPy",
             f"{_e(provenance.get('python', '–'))} / {_e(provenance.get('numpy', '–'))}",

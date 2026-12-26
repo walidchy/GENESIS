@@ -19,10 +19,17 @@ logger = logging.getLogger(__name__)
 
 
 class ExperimentJobs:
-    def __init__(self, store: ExperimentStore, workers: int, git_commit: str | None) -> None:
+    def __init__(
+        self,
+        store: ExperimentStore,
+        workers: int,
+        git_commit: str | None,
+        source_modified: bool | None = None,
+    ) -> None:
         self.store = store
         self._workers = workers
         self._git_commit = git_commit
+        self._source_modified = source_modified
         self._queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix="experiment")
         self._lock = threading.Lock()
         self._progress: dict[int, tuple[int, int]] = {}
@@ -73,7 +80,9 @@ class ExperimentJobs:
             if cancel.is_set():
                 raise Cancelled
             self.store.set_status(experiment_id, "running")
-            result = run_experiment(spec, self._workers, progress, cancel, self._git_commit)
+            result = run_experiment(
+                spec, self._workers, progress, cancel, self._git_commit, self._source_modified
+            )
             self.store.save_result(experiment_id, result)
         except Cancelled:
             self.store.set_status(experiment_id, "cancelled")

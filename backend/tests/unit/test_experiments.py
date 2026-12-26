@@ -14,10 +14,12 @@ from pydantic import ValidationError
 from app.analytics.dynamics import lotka_volterra
 from app.experiments.dynamics import compare_dynamics, run_dynamics
 from app.experiments.outcomes import OUTCOMES
+from app.experiments.report import render_report
 from app.experiments.runner import (
     Cancelled,
     compare_outcome,
     compare_survival,
+    design_cautions,
     outcome_values,
     run_experiment,
     to_csv,
@@ -355,6 +357,20 @@ def test_dynamics_report_recognises_a_lotka_volterra_run_and_a_takeover():
 def test_grazers_are_an_outcome(result):
     for run in result["runs"]:
         assert run["outcomes"]["mean_grazers"] == run["outcomes"]["mean_population"]
+
+
+def test_a_result_says_when_its_code_was_not_the_commit_it_names() -> None:
+    design = spec(conditions=[{"label": "only", "overrides": {}}], seeds=[1], ticks=20)
+    said = "the recorded commit alone does not reproduce them"
+    modified = run_experiment(design, workers=1, git_commit="a" * 40, source_modified=True)
+    assert modified["provenance"]["source_modified"] is True
+    assert any(said in caution for caution in design_cautions(modified))
+    assert "were not committed" in render_report(modified)
+    for state in (False, None):
+        clean = run_experiment(design, workers=1, git_commit="a" * 40, source_modified=state)
+        assert clean["provenance"]["source_modified"] is state
+        assert not any(said in caution for caution in design_cautions(clean))
+        assert "were not committed" not in render_report(clean)
 
 
 def test_inherited_lifespan_and_age_at_death_are_different_outcomes() -> None:

@@ -493,7 +493,8 @@ export function ResultView({
               {result.provenance.git_commit
                 ? `, commit ${result.provenance.git_commit.slice(0, 7)}`
                 : ''}
-              , NumPy {result.provenance.numpy}, Python {result.provenance.python},{' '}
+              {result.provenance.source_modified ? ' with uncommitted changes' : ''}, NumPy{' '}
+              {result.provenance.numpy}, Python {result.provenance.python},{' '}
               {result.provenance.workers} workers, {formatValue(result.provenance.wall_seconds)} s,
               finished {result.provenance.finished_at.replace('T', ' ').slice(0, 16)} UTC
             </p>

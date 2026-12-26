@@ -186,10 +186,13 @@ def run_experiment(
     on_progress: Callable[[int, int], None] | None = None,
     cancel: threading.Event | None = None,
     git_commit: str | None = None,
+    source_modified: bool | None = None,
 ) -> dict:
     """Run every cell and return the full, self-describing result (JSON-ready).
 
-    Raises :class:`Cancelled` if ``cancel`` is set before the last run finishes.
+    ``git_commit`` and ``source_modified`` say which code is running; the caller knows, the
+    engine does not ask. Raises :class:`Cancelled` if ``cancel`` is set before the last run
+    finishes.
     """
     cells = spec.configs()
     payloads = [
@@ -253,6 +256,7 @@ def run_experiment(
             "numpy": np.__version__,
             "platform": platform.platform(),
             "git_commit": git_commit,
+            "source_modified": source_modified,
             "workers": workers,
             "started_at": started_at.isoformat(timespec="seconds"),
             "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -284,6 +288,11 @@ def compare_outcome(result: dict, outcome: str, alpha: float = 0.05, paired: boo
 def design_cautions(result: dict) -> list[str]:
     """Warnings about the design itself, whatever outcome is compared."""
     cautions = []
+    if result["provenance"].get("source_modified"):
+        cautions.append(
+            "The engine's code had changes that were not committed when these runs were made, "
+            "so the recorded commit alone does not reproduce them."
+        )
     for condition in result["conditions"]:
         if condition.get("capped"):
             cautions.append(

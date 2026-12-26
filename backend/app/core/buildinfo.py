@@ -1,4 +1,8 @@
-"""Build information (git commit) captured for experiment provenance."""
+"""Build information captured for experiment provenance: the commit, and whether it is the code.
+
+A commit hash names a result's source only if the code that ran was that commit. Both facts are
+read once per process, when it starts, which is when the code was loaded.
+"""
 
 from __future__ import annotations
 
@@ -27,3 +31,25 @@ def git_commit() -> str | None:
         return None
     commit = result.stdout.strip()
     return commit if result.returncode == 0 and len(commit) == 40 else None
+
+
+@lru_cache(maxsize=1)
+def source_modified() -> bool | None:
+    """Whether the code under ``backend/app`` differs from the commit :func:`git_commit` names.
+
+    ``True`` when a tracked file there is changed or a file there is not tracked at all, ``None``
+    when git cannot say. A result made from modified code cannot be reproduced from its commit
+    alone, so an experiment records this next to the commit.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--", "backend/app"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bool(result.stdout.strip()) if result.returncode == 0 else None

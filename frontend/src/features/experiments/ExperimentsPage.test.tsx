@@ -107,6 +107,7 @@ const DETAIL = {
       numpy: '2.5.5',
       platform: 'Windows',
       git_commit: 'abcdef1234',
+      source_modified: true,
       workers: 4,
       started_at: '2026-12-25T17:00:00+00:00',
       finished_at: '2026-12-25T17:00:09+00:00',
@@ -287,7 +288,8 @@ describe('ExperimentsPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Only 3 runs in the smallest condition.')).toBeInTheDocument();
     expect(screen.getByText('The means are the same.')).toBeInTheDocument();
-    expect(screen.getByText(/commit abcdef1/)).toBeInTheDocument();
+    // the engine's code was not the commit it names, and the page says so
+    expect(screen.getByText(/commit abcdef1 with uncommitted changes/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'One row per run (CSV)' })).toHaveAttribute(
       'href',
       '/api/v1/experiments/7/export?format=csv',
