@@ -1,0 +1,27 @@
+{
+  "name": "Memory in competition",
+  "question": "Where food grows in patches, does a line of organisms that remembers where it ate take over from a line that does not, when both live off the same food?",
+  "hypothesis": "Yes. A forager that goes back to where it last ate keeps to ground where food has been found, so the remembering line should grow from half of the founders towards the whole population, and should do so even when it pays the upkeep of its memory. A line that is only marked, and remembers nothing, should stay near one half on average and move up or down by chance alone.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 80, "max_food": 80, "regen_rate": 1.2, "patchiness": 3.0 },
+    "organisms": {
+      "initial_population": 110,
+      "max_population": 900,
+      "memory": { "share": 0.5 }
+    }
+  },
+  "conditions": [
+    { "label": "marker only", "overrides": { "organisms.memory.slots": 0 } },
+    {
+      "label": "memory, no upkeep",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.0 }
+    },
+    { "label": "memory", "overrides": { "organisms.memory.slots": 4 } }
+  ],
+  "control": "marker only",
+  "seeds": [601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612],
+  "ticks": 6000,
+  "primary_outcome": "marked_share"
+}

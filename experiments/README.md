@@ -25,6 +25,9 @@ written up in `docs/research/`.
 | `learning-scarce-food.json` | Where food is so thin that finding it decides who lives, does learning during life help a population, compared with inheriting behaviour alone? | 6 × 10 × 8,000 |
 | `learning-sufficient-food.json` | Where food is easier to find, does learning during life still change how large a population a world carries? | 6 × 10 × 8,000 |
 | `cost-of-a-long-life.json` | Does paying upkeep for a long potential life make populations evolve shorter inherited lifespans? | 3 × 8 × 20,000 |
+| `memory-in-competition.json` | Where food grows in patches, does a line that remembers where it ate take over from a line that does not, when both live off the same food? | 3 × 12 × 6,000 |
+| `memory-even-food.json` | Does the remembering line still gain when food grows evenly everywhere? | 3 × 12 × 6,000 |
+| `memory-whole-population.json` | Does a world carry more organisms when all of them remember where they ate than when none does? | 3 × 10 × 5,000 |
 
 Each design names one primary outcome and, where it has one, a control condition that the
 others are compared with.

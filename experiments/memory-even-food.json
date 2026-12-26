@@ -1,0 +1,27 @@
+{
+  "name": "Memory where food grows evenly",
+  "question": "Does the remembering line still gain on the other when food grows evenly everywhere, so that a remembered meal says nothing about the ground?",
+  "hypothesis": "Yes, though by less. A place where a pellet was found is a place where few others were feeding, whatever the ground is like, so going back to it should still pay. If memory paid only by keeping foragers on fertile ground, the remembering line would gain nothing here, and would lose share once it pays the upkeep.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 80, "max_food": 80, "regen_rate": 1.2, "patchiness": 0.0 },
+    "organisms": {
+      "initial_population": 110,
+      "max_population": 900,
+      "memory": { "share": 0.5 }
+    }
+  },
+  "conditions": [
+    { "label": "marker only", "overrides": { "organisms.memory.slots": 0 } },
+    {
+      "label": "memory, no upkeep",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.0 }
+    },
+    { "label": "memory", "overrides": { "organisms.memory.slots": 4 } }
+  ],
+  "control": "marker only",
+  "seeds": [621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632],
+  "ticks": 6000,
+  "primary_outcome": "marked_share"
+}
