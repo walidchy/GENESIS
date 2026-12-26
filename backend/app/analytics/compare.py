@@ -181,11 +181,16 @@ def compare_groups(
     if two:
         a, b = (summaries[label] for label in labels)
         higher, lower = (labels[0], labels[1]) if a.mean >= b.mean else (labels[1], labels[0])
+        # The test measures the first condition minus the second. The sentence speaks of the
+        # higher one minus the lower one, so the estimate, its interval and the effect size
+        # are all turned to that direction together.
+        turn = 1.0 if a.mean >= b.mean else -1.0
+        ends = sorted((turn * (primary.ci_low or 0.0), turn * (primary.ci_high or 0.0)))
         detail = (
-            f"difference {_number(abs(primary.estimate or 0.0))} "
-            f"(95% CI {_number(primary.ci_low or 0.0)} to {_number(primary.ci_high or 0.0)}), "
+            f"{higher} minus {lower} is {_number(turn * (primary.estimate or 0.0))} "
+            f"(95% CI {_number(ends[0])} to {_number(ends[1])}), "
             f"{primary.test}, {p_text(primary.p_value)}, {primary.effect} = "
-            f"{_number(primary.effect_size or 0.0)} ({magnitude(primary.effect_size)})"
+            f"{_number(turn * (primary.effect_size or 0.0))} ({magnitude(primary.effect_size)})"
         )
         if reject:
             interpretation = (
