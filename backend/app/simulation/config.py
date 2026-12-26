@@ -90,6 +90,17 @@ class ResourceConfig(ConfigModel):
     )
     food_energy: float = Field(30.0, gt=0, le=1000, description="Energy in one plant pellet (EU).")
     food_radius: float = Field(2.5, gt=0, le=20, description="Pellet radius for contact (u).")
+    patchiness: float = Field(
+        1.0,
+        ge=0,
+        le=6,
+        description=(
+            "How strongly new food follows the fertility of the ground: a cell is chosen with "
+            "probability proportional to fertility raised to this power. 1: as the biomes "
+            "say. 0: evenly everywhere. Above 1: growth gathers on the most fertile ground. "
+            "The amount that grows is the same in every case; only where it grows changes."
+        ),
+    )
 
 
 class ClimateConfig(ConfigModel):
