@@ -51,6 +51,8 @@ export interface SceneCallbacks {
   onSelect: (id: number | null) => void;
   /** The user picked a spot on the ground while placing an event. */
   onPlace: (x: number, y: number) => void;
+  /** The browser took the 3D context away (a graphics reset): nothing more can be drawn. */
+  onLost?: () => void;
 }
 
 export interface SceneOptions extends SceneCallbacks {
@@ -155,6 +157,7 @@ export class WorldScene {
     this.renderer.info.autoReset = false;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.className = 'block size-full touch-none outline-none';
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
 
     this.composer = new EffectComposer(
       this.renderer,
@@ -358,9 +361,13 @@ export class WorldScene {
     this.composer.dispose();
     this.bloom.dispose();
     this.renderer.dispose();
+    // Giving the context back is itself a loss: it must not be reported as one.
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
+
+  private readonly onContextLost = (): void => this.options.onLost?.();
 
   // -- framing ------------------------------------------------------------
   /**

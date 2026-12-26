@@ -193,7 +193,7 @@ export function SimulationPage() {
         insets={{ right: panelOpen && !hidden && wide ? 380 : 0, bottom: hidden ? 0 : dock.height }}
         onSelect={select}
         onPlace={place}
-        onFlat={() => setFlat(true)}
+        onFlat={setFlat}
       />
 
       {hidden && (
@@ -411,7 +411,7 @@ export function SimulationPage() {
             </dl>
             <p className="mt-3 max-w-72 text-xs leading-relaxed text-mist-400">
               {flat
-                ? 'This browser draws without graphics acceleration, so the world is shown as a flat map. Click an organism to select it. Where a browser has acceleration, the same world is drawn in 3D.'
+                ? 'The 3D view needs graphics acceleration, which this browser is not giving it, so the world is shown as a flat map. Click an organism to select it.'
                 : 'Drag to orbit, right-drag to pan, scroll to zoom, click to select. Height shows how dry the ground is; it does not affect movement.'}
             </p>
             {!flat && (

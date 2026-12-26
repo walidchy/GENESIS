@@ -1,7 +1,8 @@
 /**
  * React shell around the 3D scene, with the flat map in its place where the browser cannot draw
- * the scene with graphics acceleration. The flat map has no camera to follow with and does not
- * draw remembered places on the ground; the inspector's own memory map still shows them.
+ * the scene with graphics acceleration, or stops being able to. The flat map has no camera to
+ * follow with and does not draw remembered places on the ground; the inspector's own memory
+ * map still shows them.
  */
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
@@ -34,8 +35,8 @@ interface WorldViewProps {
   insets: { right: number; bottom: number };
   onSelect: (id: number | null) => void;
   onPlace: (x: number, y: number) => void;
-  /** Told once, if the flat map has to stand in for the 3D scene. */
-  onFlat?: () => void;
+  /** Told which picture is shown, at first and whenever it changes: true for the flat map. */
+  onFlat?: (flat: boolean) => void;
   /**
    * A picture to look at and not an instrument: the scene is seen from low down with the
    * horizon in view, turns slowly, fills its box and takes no clicks.
@@ -45,6 +46,9 @@ interface WorldViewProps {
   drawing?: boolean;
   ref?: React.Ref<WorldViewHandle>;
 }
+
+/** How long after the browser took the 3D context away the scene is tried once more, in ms. */
+const RETURN_AFTER = 4000;
 
 function fixedLevel(): number | undefined {
   const value = new URLSearchParams(window.location.search).get('quality');
@@ -63,8 +67,17 @@ export function WorldView(props: WorldViewProps) {
     callbacks.current = { onSelect, onPlace, onFlat };
   }, [onSelect, onPlace, onFlat]);
   useEffect(() => {
-    if (flat) callbacks.current.onFlat?.();
+    callbacks.current.onFlat?.(flat);
   }, [flat]);
+
+  // A graphics reset takes the context away in the middle of a session. The flat map takes
+  // over at once, and the scene is tried again once: a reset is usually over in a moment, but
+  // a browser that keeps losing its context must not flip between the two views for ever.
+  const comeback = useRef({ tried: false, timer: 0 });
+  useEffect(() => {
+    const state = comeback.current;
+    return () => window.clearTimeout(state.timer);
+  }, []);
 
   // Three.js is large, so it is loaded only when a world is actually opened, and only by a
   // browser that is going to draw the scene with it.
@@ -81,6 +94,15 @@ export function WorldView(props: WorldViewProps) {
           level: fixedLevel(),
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           vista,
+          onLost: () => {
+            setFlat(true);
+            const state = comeback.current;
+            if (state.tried) return;
+            state.tried = true;
+            state.timer = window.setTimeout(() => {
+              if (acceleratedGraphics()) setFlat(false);
+            }, RETURN_AFTER);
+          },
         });
         setScene(created);
       })

@@ -38,7 +38,8 @@ What should a browser that draws in software show?
 
 Alternative 3. The page asks once, in `scene/graphics.ts`. With a no it shows the flat map and
 never loads the scene; the renderer asks the same question again when it is built, so a scene
-is never drawn in software.
+is never drawn in software. If the browser takes the context away later (a graphics reset),
+the flat map takes over at once and the scene is tried once more a few seconds afterwards.
 
 ## Reasons
 
