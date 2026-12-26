@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -136,6 +136,8 @@ describe('SimulationPage', () => {
     );
     renderPage();
     await screen.findByText('Which ways of life persist?');
+    // The stream opens once the session exists, which is after the presets have arrived.
+    await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
     const colour = screen.getByRole('combobox', { name: 'Colour' });
 
     engineSays({ type: 'world', data: { ...WORLD, memory: null } });
