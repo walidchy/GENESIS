@@ -476,11 +476,9 @@ class Engine:
         record["species"] = len(self.species.living)
         record["hunters"] = int(hunter_mask(self.population, self.config.predation).sum())
         # Mean number of places an organism remembers; 0 in a world without memory.
-        held = self.population.acquired.get("memory")
+        store = self.population.acquired.get("memory")
         record["memories"] = (
-            float((held[:, :, memory.KIND] != memory.EMPTY).sum(axis=1).mean())
-            if held is not None and len(self.population)
-            else 0.0
+            float(memory.held(store).mean()) if store is not None and len(self.population) else 0.0
         )
         # Share of the living that belong to the marked line (1 when every founder is marked).
         record["marked_share"] = (

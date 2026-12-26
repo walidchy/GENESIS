@@ -90,6 +90,11 @@ def blank(n: int, slots: int) -> FloatArray:
     return np.zeros((n, slots, FIELDS), dtype=np.float64)
 
 
+def held(memory: FloatArray) -> IntArray:
+    """How many places each organism remembers now, shape ``(N,)``. O(N · slots)."""
+    return (memory[:, :, KIND] != EMPTY).sum(axis=1)
+
+
 def fade(memory: FloatArray, decay: float, forget_below: float) -> None:
     """One tick of fading, then forgetting what has become too weak. In place."""
     memory[:, :, STRENGTH] *= 1.0 - decay

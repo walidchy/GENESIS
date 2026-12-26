@@ -5,7 +5,8 @@ Two shapes:
 * :func:`world_summary` — the *static* backdrop (dimensions, boundary, the biome grid with its
   colour palette, obstacles). Sent once when a viewer connects.
 * :func:`frame` — one *dynamic* tick: organism state, food positions, light and season, active
-  events and the latest metrics. Floats are rounded to keep payloads small.
+  events and the latest metrics. Floats are rounded to keep payloads small. In a world with
+  memory it also says how many places each organism remembers.
 
 The frontend renders exactly these authoritative numbers; it never invents organism behaviour.
 """
@@ -17,6 +18,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from app.environment.terrain import BIOME_KEYS, BIOMES
+from app.organisms import memory
 
 if TYPE_CHECKING:
     from app.simulation.engine import Engine
@@ -49,6 +51,16 @@ def world_summary(engine: Engine) -> dict:
         "relief": np.round(terrain.relief, 3).tolist(),
         "version": engine.world_version,
         "food_colour": FOOD_COLOUR,
+        # How memory is set up here, or None in a world where nobody remembers anything.
+        "memory": (
+            {
+                "slots": engine.config.organisms.memory.slots,
+                "radius": engine.config.organisms.memory.radius,
+                "share": engine.config.organisms.memory.share,
+            }
+            if engine.remembers
+            else None
+        ),
     }
 
 
@@ -57,22 +69,28 @@ def frame(engine: Engine) -> dict:
     pop = engine.population
     capacity = pop.capacity(engine.config.organisms.metabolism.energy_capacity)
     energy_fraction = np.clip(pop.energy / np.maximum(capacity, 1e-9), 0.0, 1.0)
+    organisms = {
+        "id": pop.id.astype(int).tolist(),
+        "x": _round(pop.x),
+        "y": _round(pop.y),
+        "heading": _round(pop.heading, 2),
+        "size": _round(pop.size, 2),
+        "energy": _round(energy_fraction, 2),
+        "generation": pop.generation.astype(int).tolist(),
+        "speed": _round(pop.speed, 2),
+        "health": _round(pop.health, 2),
+        "species": pop.species.astype(int).tolist(),
+        "diet": _round(pop.phenotype["carnivory"], 2),
+        "swift": _round(pop.phenotype["max_speed"], 2),
+    }
+    if engine.remembers:
+        # Places each organism remembers now; -1 for one whose line was founded without memory.
+        has = memory.marked(pop.lineage, engine.config.organisms.memory.share)
+        count = memory.held(pop.acquired["memory"])
+        organisms["memory"] = np.where(has, count, -1).astype(int).tolist()
     return {
         "tick": engine.tick,
-        "organisms": {
-            "id": pop.id.astype(int).tolist(),
-            "x": _round(pop.x),
-            "y": _round(pop.y),
-            "heading": _round(pop.heading, 2),
-            "size": _round(pop.size, 2),
-            "energy": _round(energy_fraction, 2),
-            "generation": pop.generation.astype(int).tolist(),
-            "speed": _round(pop.speed, 2),
-            "health": _round(pop.health, 2),
-            "species": pop.species.astype(int).tolist(),
-            "diet": _round(pop.phenotype["carnivory"], 2),
-            "swift": _round(pop.phenotype["max_speed"], 2),
-        },
+        "organisms": organisms,
         "food": {"x": _round(engine.food.x), "y": _round(engine.food.y)},
         "climate": {
             "light": round(engine.climate.light, 3),
