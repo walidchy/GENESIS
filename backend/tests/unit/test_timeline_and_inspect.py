@@ -114,3 +114,12 @@ def test_births_and_deaths_of_the_tick_are_located() -> None:
         deaths += engine.deaths_now[0].size
     assert births == engine.born_total > 0
     assert deaths == engine.dead_total
+
+
+def test_the_report_says_where_an_organism_is_and_which_way_it_faces() -> None:
+    engine = _engine()
+    engine.run(25)
+    pop = engine.population
+    body = inspect_organism(engine, int(pop.id[3]))["body"]
+    assert (body["x"], body["y"]) == (round(float(pop.x[3]), 1), round(float(pop.y[3]), 1))
+    assert body["heading"] == round(float(pop.heading[3]), 3)
