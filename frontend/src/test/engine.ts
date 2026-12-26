@@ -126,6 +126,7 @@ export const sockets: MockSocket[] = [];
 
 export class MockSocket {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   constructor() {
     sockets.push(this);
   }

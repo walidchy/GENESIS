@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { PauseIcon, PlayIcon } from '../../components/ui/icons';
 import { useWatching } from '../../hooks/useWatching';
-import { OFFLINE, type Simulation, useSimulation } from '../world/useSimulation';
+import { GONE, OFFLINE, type Simulation, useSimulation } from '../world/useSimulation';
 import { WorldView } from '../world/WorldView';
 
 const PRESET = 'living-planet';
@@ -29,16 +29,17 @@ function Figure({ children }: { children: string }) {
 
 /** What is happening in the world, in words, from its latest frame. */
 function Account({ sim }: { sim: Simulation }) {
-  const { live, error, world } = sim;
-  if (error && !world) {
+  const { live, error } = sim;
+  if (error === OFFLINE) {
     return (
       <p role="status">
-        {error === OFFLINE
-          ? 'The engine is not running, so there is no world to show here. Start GENESIS with Start-GENESIS.bat and reload this page.'
-          : error}
+        The engine is not running, so there is no world to show here. Start GENESIS with
+        Start-GENESIS.bat and reload this page.
       </p>
     );
   }
+  // A world the engine no longer has is replaced at once, so there is nothing to say of it.
+  if (error && error !== GONE) return <p role="status">{error}</p>;
   if (!live) return <p role="status">Starting a world…</p>;
   const { population, births, deaths } = live.metrics;
   if (live.status === 'stopped' && population === 0) {
@@ -61,7 +62,7 @@ function Account({ sim }: { sim: Simulation }) {
 }
 
 export function LiveWorld({ children, actions }: { children: ReactNode; actions: ReactNode }) {
-  const sim = useSimulation(PRESET, { history: false });
+  const sim = useSimulation(PRESET, { history: false, ephemeral: true });
   const stage = useRef<HTMLElement>(null);
   const watching = useWatching(stage);
   // What the visitor asked for. A world runs by itself unless they prefer a still page.
@@ -77,6 +78,11 @@ export function LiveWorld({ children, actions }: { children: ReactNode; actions:
     if (run && status === 'paused') controls.current.play();
     else if (!run && status === 'running') controls.current.pause();
   }, [run, status]);
+  // The engine was restarted, or dropped a world nobody was watching: open another.
+  const gone = sim.error === GONE;
+  useEffect(() => {
+    if (gone) controls.current.choosePreset(PRESET);
+  }, [gone]);
 
   const alive = status === 'running' || status === 'paused';
   return (

@@ -21,6 +21,14 @@ def test_list_presets(client: TestClient) -> None:
     assert any(p["slug"] == "first-life" for p in body)
 
 
+def test_a_session_can_be_opened_only_to_be_watched(client: TestClient) -> None:
+    manager = client.app.state.sessions
+    watched_only = _create(client, ephemeral=True)
+    ordinary = _create(client)
+    assert manager.get(watched_only["id"]).ephemeral is True
+    assert manager.get(ordinary["id"]).ephemeral is False
+
+
 def test_create_and_fetch_session(client: TestClient) -> None:
     created = _create(client)
     sid = created["id"]

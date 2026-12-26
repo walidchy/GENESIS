@@ -17,6 +17,12 @@ picture stays fluid, and the measured rate is reported in every frame.
 
 **Time travel.** A :class:`Timeline` of keyframes lets a session be branched at any past tick.
 The branch is a new session with its own engine; the original is never modified.
+
+**Giving worlds back.** A page deletes its sessions when it is left, but a tab that is closed
+or reloaded deletes nothing. The :class:`SessionManager` therefore drops, whenever a session is
+added, the ones that were opened only to be watched (``ephemeral``) and that nobody has watched
+for :data:`ABANDONED_AFTER` seconds; and when it is full it drops the sessions that have gone
+unwatched the longest. A session with a viewer is never dropped.
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ MIN_SPEED = 1
 MAX_SPEED = 480  # ticks per second requested; the achieved rate is measured and reported
 DEFAULT_SPEED = 30
 MAX_MARKS = 200  # births or deaths located per frame (display only; the metrics count all)
+ABANDONED_AFTER = 30.0  # seconds unwatched before a session opened only to be watched is dropped
 
 
 class Session:
@@ -54,8 +61,11 @@ class Session:
         engine: Engine | None = None,
         timeline: Timeline | None = None,
         parent: str | None = None,
+        ephemeral: bool = False,
     ) -> None:
         self.id = uuid4().hex[:12]
+        self.ephemeral = ephemeral  # opened only to be watched: dropped once nobody does
+        self._left: float | None = time.monotonic()  # when the last viewer left; None if watched
         self.config = config
         self.name = name or config.name
         self.engine = engine or Engine(config)
@@ -188,14 +198,23 @@ class Session:
     def watched(self) -> bool:
         return bool(self._subscribers)
 
+    def unwatched_for(self, now: float | None = None) -> float:
+        """Seconds since the last viewer left, or since creation if there never was one."""
+        if self._left is None:
+            return 0.0
+        return (time.monotonic() if now is None else now) - self._left
+
     def subscribe(self) -> asyncio.Queue:
         """A queue that always holds at most the latest message, as encoded JSON text."""
         queue: asyncio.Queue = asyncio.Queue(maxsize=1)
         self._subscribers.add(queue)
+        self._left = None
         return queue
 
     def unsubscribe(self, queue: asyncio.Queue) -> None:
         self._subscribers.discard(queue)
+        if not self._subscribers and self._left is None:
+            self._left = time.monotonic()
         # A live session with no viewers should not keep burning CPU; pause it so an abandoned
         # tab stops stepping. The next viewer can resume with play.
         if not self._subscribers and self.status == "running":
@@ -312,6 +331,7 @@ class SessionManager:
         return self.add(Session(config, name))
 
     def add(self, session: Session) -> Session:
+        self.sweep()
         if len(self._sessions) >= self._limit:
             self._reclaim()
         self._sessions[session.id] = session
@@ -330,21 +350,36 @@ class SessionManager:
         await session.stop()
         return True
 
-    def _reclaim(self) -> None:
-        """Drop idle sessions (no viewers) oldest-first until back under the limit.
+    def sweep(self, now: float | None = None) -> None:
+        """Drop the sessions opened only to be watched that nobody watches any more.
 
-        Sessions keyed in insertion order, so iteration visits the oldest first. A session with
-        subscribers is kept; one without is abandoned (its viewer closed the tab without a clean
-        delete) and safe to remove. Marking it stopped lets any lingering loop exit.
+        The wait of :data:`ABANDONED_AFTER` seconds covers the moment between a page creating
+        its session and opening its stream, and a connection that drops and comes back.
         """
-        for sid, session in list(self._sessions.items()):
+        for session in list(self._sessions.values()):
+            if session.ephemeral and session.unwatched_for(now) > ABANDONED_AFTER:
+                self._drop(session.id)
+
+    def _reclaim(self) -> None:
+        """Drop unwatched sessions, the longest unwatched first, until back under the limit.
+
+        A session with a viewer is kept. One without may be abandoned (its tab was closed
+        without a clean delete) or may be a timeline of an open lab that is not on screen, and
+        the two cannot be told apart; the one left alone the longest is the likelier to be
+        abandoned. Sorting is stable, so sessions that tie go in the order they were made.
+        """
+        unwatched = [session for session in self._sessions.values() if not session.watched]
+        for session in sorted(unwatched, key=Session.unwatched_for, reverse=True):
             if len(self._sessions) < self._limit:
                 break
-            if not session.watched:
-                removed = self._sessions.pop(sid, None)
-                if removed is not None:
-                    removed.status = "stopped"
-                    removed._closed = True
+            self._drop(session.id)
+
+    def _drop(self, session_id: str) -> None:
+        """Forget a session nobody watches. Marking it stopped lets any lingering loop exit."""
+        removed = self._sessions.pop(session_id, None)
+        if removed is not None:
+            removed.status = "stopped"
+            removed._closed = True
 
     async def shutdown(self) -> None:
         for session in list(self._sessions.values()):

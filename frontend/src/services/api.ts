@@ -82,8 +82,13 @@ function safeJson(text: string): unknown {
 export const api = {
   health: (signal?: AbortSignal) => request<HealthResponse>('/health', { signal }),
   presets: (signal?: AbortSignal) => request<Preset[]>('/presets', { signal }),
-  createSession: (body: { preset?: string; config?: Record<string, unknown>; name?: string }) =>
-    request<SessionSummary>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
+  createSession: (body: {
+    preset?: string;
+    config?: Record<string, unknown>;
+    name?: string;
+    /** Opened only to be watched: the server drops it once nobody watches it. */
+    ephemeral?: boolean;
+  }) => request<SessionSummary>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
   world: (id: string, signal?: AbortSignal) =>
     request<WorldSummary>(`/sessions/${id}/world`, { signal }),
   frame: (id: string, signal?: AbortSignal) => request<Frame>(`/sessions/${id}/frame`, { signal }),

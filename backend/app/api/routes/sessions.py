@@ -31,6 +31,10 @@ class CreateSessionRequest(BaseModel):
     preset: str | None = Field(None, description="Slug of a preset to start from.")
     config: dict[str, Any] | None = Field(None, description="Config overrides (nested).")
     name: str | None = Field(None, max_length=120)
+    ephemeral: bool = Field(
+        False,
+        description="Opened only to be watched: dropped once nobody has watched it for a while.",
+    )
 
 
 class ControlRequest(BaseModel):
@@ -89,7 +93,7 @@ def presets() -> list[dict]:
 @router.post("/sessions", summary="Create a live session", status_code=201)
 async def create_session(request: Request, body: CreateSessionRequest) -> dict:
     config = _build_config(request, body.preset, body.config)
-    session = await asyncio.to_thread(Session, config, body.name)
+    session = await asyncio.to_thread(lambda: Session(config, body.name, ephemeral=body.ephemeral))
     return _manager(request).add(session).summary()
 
 

@@ -1,8 +1,9 @@
 """SessionManager reclaim and viewer-driven auto-pause.
 
 These guard the lifecycle rules that keep abandoned viewer sessions from pinning the CPU or
-accumulating without bound: a running session pauses when its last viewer leaves, and creating
-over the limit reclaims idle (unsubscribed) sessions oldest-first.
+accumulating without bound: a running session pauses when its last viewer leaves, a session
+opened only to be watched is dropped once nobody watches it, and creating over the limit
+reclaims unwatched sessions, the longest unwatched first.
 """
 
 from __future__ import annotations
@@ -10,10 +11,11 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 
 import pytest
 
-from app.realtime.sessions import Session, SessionManager
+from app.realtime.sessions import ABANDONED_AFTER, Session, SessionManager
 from app.simulation.presets import get_preset
 
 
@@ -54,6 +56,61 @@ def test_reclaim_keeps_subscribed_sessions() -> None:
     watched.subscribe()  # a live viewer protects it from reclaim
     manager.create(_config())
     assert manager.get(watched.id) is not None
+
+
+def test_reclaim_drops_the_longest_unwatched_and_not_simply_the_oldest() -> None:
+    manager = SessionManager(limit=2)
+    # The older session is a timeline somebody looked at a moment ago; the newer one was
+    # opened long ago by a tab that is gone, and never watched since.
+    looked_at = manager.create(_config())
+    abandoned = manager.create(_config())
+    abandoned._left = time.monotonic() - 3600
+    looked_at.unsubscribe(looked_at.subscribe())
+    manager.create(_config())
+    assert manager.get(abandoned.id) is None
+    assert manager.get(looked_at.id) is not None
+
+
+def test_a_world_opened_only_to_be_watched_is_dropped_once_nobody_watches_it() -> None:
+    manager = SessionManager(limit=8)
+    world = manager.add(Session(_config(), ephemeral=True))
+    now = time.monotonic()
+
+    # Just created, its page has not opened its stream yet: it is given the time to.
+    manager.sweep(now + ABANDONED_AFTER / 2)
+    assert manager.get(world.id) is world
+
+    # Watched, however long: kept.
+    queue = world.subscribe()
+    manager.sweep(now + 100 * ABANDONED_AFTER)
+    assert manager.get(world.id) is world
+
+    # Its viewer leaves. Soon after it is still there, for a connection that comes back.
+    world.unsubscribe(queue)
+    left = time.monotonic()
+    manager.sweep(left + ABANDONED_AFTER / 2)
+    assert manager.get(world.id) is world
+
+    manager.sweep(left + ABANDONED_AFTER + 1)
+    assert manager.get(world.id) is None
+    assert world.status == "stopped"
+
+
+def test_an_ordinary_world_is_not_dropped_for_being_unwatched() -> None:
+    manager = SessionManager(limit=8)
+    timeline = manager.create(_config())  # a lab keeps timelines that are not on screen
+    manager.sweep(time.monotonic() + 1000 * ABANDONED_AFTER)
+    assert manager.get(timeline.id) is timeline
+
+
+def test_adding_a_world_sweeps_the_abandoned_ones_first() -> None:
+    manager = SessionManager(limit=8)
+    abandoned = manager.add(Session(_config(), ephemeral=True))
+    abandoned._left = time.monotonic() - ABANDONED_AFTER - 1
+    kept = manager.create(_config())
+    manager.create(_config())
+    assert manager.get(abandoned.id) is None
+    assert manager.get(kept.id) is kept
 
 
 def test_cancelled_work_keeps_the_engine_until_its_thread_is_done() -> None:

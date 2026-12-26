@@ -61,15 +61,22 @@ function explain(cause: unknown, fallback: string): string {
 
 /** What `error` says when the engine does not answer at all. */
 export const OFFLINE = 'The GENESIS backend is not reachable. Start it and reload.';
+/** What `error` says when the engine answers and no longer has the world. */
+export const GONE = 'This world is no longer on the server. Choose a preset to start a new one.';
 
 export interface SimulationOptions {
   /** Whether to keep asking for the recorded history. A page with no timeline has no use for it. */
   history?: boolean;
+  /**
+   * Whether the worlds are opened only to be watched. The server drops such a world once
+   * nobody watches it, so a closed tab leaves nothing behind that could crowd out a lab.
+   */
+  ephemeral?: boolean;
 }
 
 export function useSimulation(
   initialPreset = 'living-planet',
-  { history = true }: SimulationOptions = {},
+  { history = true, ephemeral = false }: SimulationOptions = {},
 ): Simulation {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [universes, setUniverses] = useState<SessionSummary[]>([]);
@@ -137,7 +144,7 @@ export function useSimulation(
       socket.onclose = (event: CloseEvent) => {
         if (closed) return;
         if (event.code === 4404) {
-          setError('This world is no longer on the server. Choose a preset to start a new one.');
+          setError(GONE);
           return;
         }
         setError('Connection to the engine lost. Reconnecting…');
@@ -221,7 +228,7 @@ export function useSimulation(
   }, []);
 
   useEffect(() => {
-    open(() => api.createSession({ preset: initialPreset })).catch((cause: unknown) =>
+    open(() => api.createSession({ preset: initialPreset, ephemeral })).catch((cause: unknown) =>
       setError(explain(cause, OFFLINE)),
     );
     return () => {
@@ -230,7 +237,7 @@ export function useSimulation(
       ownedRef.current = [];
       for (const id of owned) void api.deleteSession(id).catch(() => undefined);
     };
-  }, [initialPreset, open]);
+  }, [initialPreset, ephemeral, open]);
 
   const merge = useCallback((next: SessionSummary) => {
     setUniverses((all) => all.map((u) => (u.id === next.id ? next : u)));
@@ -263,7 +270,7 @@ export function useSimulation(
     preset,
     choosePreset: (slug) => {
       setPreset(slug);
-      open(() => api.createSession({ preset: slug })).catch((cause: unknown) =>
+      open(() => api.createSession({ preset: slug, ephemeral })).catch((cause: unknown) =>
         setError(explain(cause, OFFLINE)),
       );
     },

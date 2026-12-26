@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -112,6 +112,27 @@ describe('LandingPage', () => {
       'This world died out at tick 3,120, after 2,210 births.',
     );
     expect(screen.queryByRole('button', { name: /this world/ })).toBeNull();
+  });
+
+  it('opens its world only to be watched, so that the server may drop it', async () => {
+    stubBackend();
+    renderPage();
+    await waitFor(() =>
+      expect(asked()).toContain(
+        'POST /api/v1/sessions {"preset":"living-planet","ephemeral":true}',
+      ),
+    );
+  });
+
+  it('opens another world when the engine no longer has the first', async () => {
+    stubBackend();
+    renderPage();
+    await waitFor(() => expect(sockets[sockets.length - 1]?.onclose).toBeTruthy());
+    const opened = () => asked().filter((call) => call.startsWith('POST /api/v1/sessions {'));
+    expect(opened()).toHaveLength(1);
+    act(() => sockets[sockets.length - 1]?.onclose?.({ code: 4404 } as CloseEvent));
+    await waitFor(() => expect(opened()).toHaveLength(2));
+    expect(screen.queryByText(/no longer on the server/)).toBeNull();
   });
 
   it('lists every finding with its note, and every phase of a tick in order', () => {
