@@ -69,6 +69,13 @@
 
   --animate-breathe: breathe 4.5s ease-in-out infinite;
   --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-arrive: arrive 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+    }
+  }
 
   @keyframes breathe {
     0%,

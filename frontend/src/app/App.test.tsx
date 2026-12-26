@@ -20,7 +20,7 @@ describe('routing', () => {
   it('renders the landing page at /', async () => {
     renderAt('/');
     expect(
-      screen.getByRole('heading', { level: 1, name: /living laboratory for digital organisms/i }),
+      screen.getByRole('heading', { level: 1, name: /A laboratory for artificial life/ }),
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'What GENESIS is not' })).toBeInTheDocument();
     expect(await screen.findByText('engine offline')).toBeInTheDocument();
@@ -29,12 +29,9 @@ describe('routing', () => {
   it('leads from the landing page to the lab and to the experiments', () => {
     renderAt('/');
     const nav = within(screen.getByRole('navigation', { name: 'Primary' }));
-    expect(nav.getByRole('link', { name: 'Live lab' })).toHaveAttribute('href', '/world');
+    expect(nav.getByRole('link', { name: 'Lab' })).toHaveAttribute('href', '/world');
     expect(nav.getByRole('link', { name: 'Experiments' })).toHaveAttribute('href', '/experiments');
-    expect(screen.getByRole('link', { name: 'Enter the live lab' })).toHaveAttribute(
-      'href',
-      '/world',
-    );
+    expect(screen.getByRole('link', { name: 'Open the lab' })).toHaveAttribute('href', '/world');
     expect(screen.getByRole('link', { name: 'Design an experiment' })).toHaveAttribute(
       'href',
       '/experiments',

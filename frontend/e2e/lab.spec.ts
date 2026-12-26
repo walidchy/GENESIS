@@ -1,16 +1,63 @@
 /** The live laboratory: a world that plays, pauses and steps, and organisms that can be opened. */
 import { expect, Lab, test } from './support';
 
-test('the landing page leads into the lab and to the experiments', async ({ page }) => {
+test('the home page shows a world that is really running', async ({ page }) => {
   await page.goto('/');
   await expect(
-    page.getByRole('heading', { level: 1, name: /living laboratory for digital organisms/i }),
+    page.getByRole('heading', { level: 1, name: /A laboratory for artificial life/ }),
   ).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('engine online');
+  await expect(
+    page.getByRole('img', { name: 'Live three-dimensional view of the simulated world' }),
+  ).toBeVisible();
 
-  await page.getByRole('link', { name: 'Enter the live lab' }).click();
+  // The sentence under the title is read from the engine: its tick moves by itself.
+  const account = page.getByText(/organisms are alive/);
+  const tick = async () =>
+    Number(/tick ([\d,]+)/.exec(await account.innerText())?.[1]?.replaceAll(',', ''));
+  await expect.poll(tick, { timeout: 60_000 }).toBeGreaterThan(20);
+
+  // And it stands still when the visitor asks it to.
+  await page.getByRole('button', { name: 'Pause this world' }).click();
+  await expect(page.getByRole('button', { name: 'Let this world run' })).toBeVisible();
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const now = await tick();
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { timeout: 30_000, intervals: [700] },
+    )
+    .toBe(true);
+  const paused = await tick();
+  await page.getByRole('button', { name: 'Let this world run' }).click();
+  await expect.poll(tick, { timeout: 60_000 }).toBeGreaterThan(paused);
+});
+
+test('the home page leads into the lab and to the experiments, and gives its world back', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('status')).toContainText(
+    'engine online',
+  );
+  await expect(page.getByText(/organisms are alive/)).toBeVisible({ timeout: 60_000 });
+
+  // The world of the home page is the newest session on the server.
+  const sessions = async () =>
+    ((await (await page.request.get('/api/v1/sessions')).json()) as { id: string }[]).map(
+      (session) => session.id,
+    );
+  const home = (await sessions()).at(-1);
+  expect(home).toBeDefined();
+
+  await page.getByRole('link', { name: 'Open the lab' }).click();
   await expect(page).toHaveURL(/\/world$/);
   await expect(page.getByRole('combobox', { name: 'World' })).toBeVisible();
+  // Leaving the home page gives its world back, and the lab opens one of its own.
+  await expect.poll(sessions).not.toContain(home);
 
   await page.getByRole('link', { name: 'Experiments' }).click();
   await expect(page).toHaveURL(/\/experiments$/);
