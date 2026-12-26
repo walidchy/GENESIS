@@ -1,38 +1,50 @@
 # Module boundaries
 
-Each backend package owns one concept. The table lists what a package may import.
+Each backend package owns one concept. The table lists what it holds today and what it imports
+from the rest of `app`. The engine, analysis and experiment packages use NumPy, Pydantic and
+the standard library and nothing else.
 
-| Package | Owns | May import |
+| Package | Owns | Imports from `app` |
 |---|---|---|
-| `app.simulation` | `Simulation` engine, tick phases, config models, RNG streams, spatial hashing, geometry, state hashing, snapshots | all engine packages, `analytics` |
-| `app.environment` | world geometry, procedural noise, biomes, temperature, obstacles, food resources, environmental events, climate | `simulation.rng`, `simulation.geometry`, `simulation.spatial` |
-| `app.organisms` | `Population` arrays, sensors, actions, controllers, physiology, memory | `genetics`, `neural`, `environment` (read-only queries) |
-| `app.genetics` | gene registry, genotype → phenotype expression, mutation, crossover | NumPy only |
-| `app.neural` | activations, MLP layout, batched forward pass, initialization | NumPy only |
-| `app.evolution` | lineage registry, selection operators, controlled optimization mode, speciation | `genetics`, `neural`, `simulation` (optimizer only) |
-| `app.learning` | Q-learning (gridworld + organism controller) | NumPy only |
-| `app.analytics` | metrics recorder, diversity, statistics, survival analysis, behaviour metrics, clustering, population models | NumPy (+ SciPy only where documented) |
-| `app.experiments` | presets, headless runner, batches, comparisons, replay orchestration | engine packages, `analytics`; `persistence` only via injected repositories |
-| `app.persistence` | SQLAlchemy models, repositories, snapshot file store | SQLAlchemy, engine data types |
-| `app.realtime` | live sessions (threads), frame protocol, WebSocket handlers | `experiments`, `simulation`, `persistence` |
-| `app.api` | FastAPI routers, request/response models, error mapping | everything above |
-| `app.core` | settings, logging | standard library, pydantic-settings |
+| `simulation` | `Engine` and its tick phases (`engine.py`), every configuration model with its bounds (`config.py`), named random streams (`rng.py`), world geometry, the spatial index (`spatial.py`), presets, frames for display, snapshots, the timeline of keyframes | every engine package, and `analytics.metrics` for its samples |
+| `environment` | terrain, biomes and obstacles (`terrain.py`), the food field (`resources.py`), day, night and seasons (`climate.py`), environmental events (`events.py`) | `simulation` (configuration, random streams, geometry) |
+| `organisms` | the `Population` arrays, senses, the energy budget (`physiology.py`), the controller interface with the random, rule and neural controllers | `genetics`, `neural`, `learning`, `simulation` |
+| `genetics` | the gene registry, expression of genes as traits, founders, mutation | `simulation` (configuration) |
+| `neural` | the batched multilayer perceptron: architecture, weights, forward pass, weight mutation | none |
+| `evolution` | reproduction, predation, the lineage registry, clustering into simulated species | `genetics`, `neural`, `organisms`, `simulation` |
+| `learning` | tabular Q-learning, the discretised situations, the learning controller, an educational gridworld | `organisms`, `simulation` |
+| `analytics` | metric samples, history for charts, the organism report, statistics, the guided comparison, survival analysis, the Lotka–Volterra yardstick | the engine packages it reads from |
+| `experiments` | a design as data (`spec.py`), the runner and its worker processes, outcomes, the parameter catalogue, comparisons, the printable report | `analytics`, `simulation` |
+| `persistence` | the database connection and migrations on start-up, the tables, the experiment store | `experiments` (to read a stored design) |
+| `realtime` | live sessions: the loop, the lock, the frame broadcast, the session manager | `simulation` |
+| `api` | routers, request models, error envelope, the experiment queue, serving the built frontend | everything above |
+| `core` | settings from the environment, logging, the build's commit | none |
+
+`app/cli.py` is the headless entry point. It imports the engine and the experiment packages,
+and from `core` only the function that reads the commit for a result's provenance.
 
 ## Why the boundary matters
 
-1. **Testability** — the engine can be tested with plain `pytest` and NumPy assertions.
-2. **Reproducibility** — no hidden I/O or wall-clock time inside a tick.
-3. **Performance** — no ORM objects or JSON encoding in the hot loop.
-4. **Replaceability** — the API, the database or the transport can change without touching
-   simulation rules.
+1. **Testability.** The engine is tested with plain `pytest` and NumPy assertions, with no
+   server, database or browser.
+2. **Reproducibility.** Nothing inside a tick reads a clock, a file or a socket.
+3. **Performance.** No ORM objects and no JSON encoding in the tick loop.
+4. **Replaceability.** The API, the database or the transport can change without touching a
+   rule of the simulation.
 
-## Design patterns in use (and why)
+`backend/tests/unit/test_architecture.py` enforces it by parsing the imports of every module.
 
-| Pattern | Where | Problem it solves |
+## Patterns in use, and what each one is for
+
+| Pattern | Where | The problem it solves |
 |---|---|---|
-| Strategy | `organisms/controllers.py` | Random, rule-based, neural and Q-learning controllers share one interface, so experiments can swap or mix them. |
-| Observer | `Simulation.add_listener` | Sessions and recorders react to births, deaths and events without the engine knowing who listens. |
-| Command | `realtime/session.py` | UI actions become queued commands executed between ticks on the simulation thread, avoiding races. |
-| State machine | `realtime/session.py` | Explicit run lifecycle (`created → running ⇄ paused → finished/extinct/stopped`) with validated transitions. |
-| Repository | `persistence/repositories.py` | Services persist experiments without depending on SQLAlchemy query details. |
-| Factory | `experiments/presets.py` | Named presets build complete, validated configurations. |
+| Strategy | `organisms/controllers.py`, `learning/controller.py` | Random, rule, neural and tabular controllers share one interface (`decide`, `observe`, `newborn`, `prepare`), so a world or an experiment swaps the controller by name and the engine does not know which it runs. |
+| Structure of arrays | `organisms/population.py` | One array per property instead of one object per organism, so every phase is a vectorised pass. |
+| Data, not code | `simulation/config.py` (`EventSpec`), `experiments/spec.py` | An environmental event and an experiment design are validated data. They can be stored, replayed and compared, and nothing a person submits is executed. |
+| Command | `api/routes/sessions.py` (`ControlRequest`) | Play, pause, step, speed and reset are validated messages from REST or the WebSocket, applied under the session's lock between batches of ticks. |
+| Publish and subscribe | `realtime/sessions.py` | The loop publishes frames to one-slot queues; viewers come and go without the loop knowing who listens. |
+| Repository | `persistence/experiments.py` (`ExperimentStore`) | The experiment queue stores and reads results without knowing the tables or the query language. |
+| Registry | `genetics/genome.py` (`GENES`), `experiments/outcomes.py` (`OUTCOMES`) | Genes and outcomes are listed once; the inspector, the charts, the experiment form and the tests are derived from the list, so adding one cannot leave a part of the system behind. |
+
+Patterns that were planned and not built are not listed. In particular there is no listener
+interface on the engine: the engine exposes its state, and callers read it after a tick.
