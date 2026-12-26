@@ -14,7 +14,7 @@
     "format:check": "prettier --check .",
     "test": "node scripts/test.mjs run",
     "test:watch": "node scripts/test.mjs",
-    "e2e": "playwright test"
+    "e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
