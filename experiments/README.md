@@ -14,6 +14,23 @@ comparison, and writes the full result (`.json`) and one row per run (`.csv`) to
 `experiments/output/`, which is not committed. Measured results that are worth keeping are
 written up in `docs/research/`.
 
+## The designs
+
+| Design | Question | Conditions × seeds × ticks |
+|---|---|---|
+| `food-supply.json` | Does a richer food supply carry a larger population in the long run? | 3 × 8 × 3,000 |
+| `controllers.json` | How much of a population's success comes from the way its members decide what to do? | 3 × 8 × 3,000 |
+| `predator-prey.json` | Does the time a hunter needs to digest a kill decide whether hunters and grazers coexist? | 3 × 8 × 4,000 |
+| `drought-and-mutation.json` | Does the mutation rate change how a population comes through a long drought? | 3 × 8 × 3,000 |
+| `learning-scarce-food.json` | Where food is so thin that finding it decides who lives, does learning during life help a population, compared with inheriting behaviour alone? | 6 × 10 × 8,000 |
+| `learning-sufficient-food.json` | Where food is easier to find, does learning during life still change how large a population a world carries? | 6 × 10 × 8,000 |
+| `cost-of-a-long-life.json` | Does paying upkeep for a long potential life make populations evolve shorter inherited lifespans? | 3 × 8 × 20,000 |
+
+Each design names one primary outcome and, where it has one, a control condition that the
+others are compared with.
+
+## The fields
+
 | Field | Meaning |
 |---|---|
 | `preset`, `base` | The world every condition starts from. |
@@ -21,6 +38,7 @@ written up in `docs/research/`.
 | `seeds` | Shared by all conditions, so two conditions can be compared seed by seed. |
 | `ticks` | Length of each run. A world whose population dies out is still simulated to the end, so its food and its events stay real; the tick of the extinction is recorded. |
 | `primary_outcome` | The outcome the question is about, chosen before looking at the runs. |
+| `control` | Optional. The condition every other one is compared with, and with nothing else. |
 
 ## What a result records about itself
 

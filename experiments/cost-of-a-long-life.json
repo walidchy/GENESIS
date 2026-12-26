@@ -1,0 +1,20 @@
+{
+  "name": "The cost of a long life",
+  "question": "Does paying upkeep for a long potential life make populations evolve shorter inherited lifespans?",
+  "hypothesis": "Yes. In this world most organisms starve long before old age, so a long inherited lifespan is upkeep paid for nothing. Without the cost the trait is free to drift, and mutation, which is biased towards the middle of a gene's range, should carry it upward. With the cost, selection should hold it lower, and lower still when the cost is four times the default.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 600, "height": 600 },
+    "resources": { "initial_food": 200, "max_food": 450, "regen_rate": 2.0 },
+    "organisms": { "initial_population": 60, "max_population": 4000 }
+  },
+  "conditions": [
+    { "label": "no cost", "overrides": { "organisms.metabolism.longevity_rate": 0.0 } },
+    { "label": "default cost", "overrides": { "organisms.metabolism.longevity_rate": 0.002 } },
+    { "label": "fourfold cost", "overrides": { "organisms.metabolism.longevity_rate": 0.008 } }
+  ],
+  "control": "no cost",
+  "seeds": [501, 502, 503, 504, 505, 506, 507, 508],
+  "ticks": 20000,
+  "primary_outcome": "mean_lifespan"
+}
