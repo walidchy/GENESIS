@@ -7,6 +7,7 @@ Run locally with::
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,7 @@ from app.api.jobs import ExperimentJobs
 from app.api.routes import experiments, health, sessions
 from app.api.spa import mount_frontend
 from app.core.buildinfo import git_commit, source_modified
+from app.core.eventloop import quiet_closed_connections
 from app.core.logging import configure_logging
 from app.core.settings import Settings, get_settings
 from app.persistence.db import Database
@@ -47,9 +49,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.experiments = ExperimentJobs(
             store, settings.batch_workers, git_commit(), source_modified()
         )
+        restore_handler = quiet_closed_connections(asyncio.get_running_loop())
         try:
             yield
         finally:
+            restore_handler()
             await app.state.sessions.shutdown()
             app.state.experiments.shutdown()
             database.dispose()
