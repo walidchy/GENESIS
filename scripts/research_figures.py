@@ -32,11 +32,12 @@ from app.experiments.report import (
     PALETTE,
     WIDTH,
     band_chart,
+    reaches_above,
     reaches_below,
     step_chart,
     strip_chart,
 )
-from app.experiments.runner import compare_survival, outcome_values
+from app.experiments.runner import AT_MOST, compare_survival, outcome_values
 
 INK, MUTED = "#16202a", "#5a6672"
 STYLE = (
@@ -75,7 +76,7 @@ def _legend(labels: list[str], top: float) -> tuple[str, float]:
     return "".join(parts), y + 20 - top
 
 
-CUT = "An interval of the mean is drawn down to zero, below which the quantity cannot fall."
+CUT = "An interval of the mean is drawn only as far as the quantity itself can go."
 
 
 def standalone(chart: str, title: str, notes: list[str], legend: list[str] | None = None) -> str:
@@ -123,19 +124,29 @@ def figures(result: dict, series: list[str]) -> dict[str, str]:
     outcome = result["outcomes"][key]
     unit = f" ({outcome['unit']})" if outcome["unit"] else ""
     summaries = {c["label"]: c["outcomes"][key] for c in result["conditions"]}
-    cut = reaches_below((summary["ci_low"] for summary in summaries.values()), 0.0)
+    cut = reaches_below(
+        (summary["ci_low"] for summary in summaries.values()), 0.0
+    ) or reaches_above((summary["ci_high"] for summary in summaries.values()), AT_MOST.get(key))
     out = {
         "runs": standalone(
-            strip_chart(outcome_values(result, key), summaries, outcome["unit"]),
+            strip_chart(
+                outcome_values(result, key), summaries, outcome["unit"], ceiling=AT_MOST.get(key)
+            ),
             f"{outcome['label']}{unit}: every run, the mean and its 95% confidence interval",
             [source, CUT] if cut else [source],
         )
     }
     for name in series:
-        chart = band_chart(result["conditions"], name, SERIES_LABELS.get(name, name))
+        ceiling = AT_MOST.get(name)
+        chart = band_chart(
+            result["conditions"], name, SERIES_LABELS.get(name, name), ceiling=ceiling
+        )
         if chart:
             cut = reaches_below(
                 (low for c in result["conditions"] for low in c["series"][name]["low"]), 0.0
+            ) or reaches_above(
+                (high for c in result["conditions"] for high in c["series"][name]["high"]),
+                ceiling,
             )
             out[name.replace("_", "-")] = standalone(
                 chart,
