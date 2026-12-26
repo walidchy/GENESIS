@@ -14,7 +14,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Frame, MemoryPlace, WorldSummary } from '../../../types/api';
 import { colorizer, type ColorMode } from './colors';
 import { Creatures, type Highlight } from './creatures';
-import { buildEnvironment, createUniforms, disposeTree } from './environment';
+import { buildEnvironment, createUniforms, disposeTree, lightSky } from './environment';
 import { buildField, surfaceAt, type TerrainField } from './field';
 import { MemoryMarks } from './memoryMarks';
 import { MotionBuffer } from './motion';
@@ -58,6 +58,9 @@ export interface SceneOptions extends SceneCallbacks {
   level?: number;
   reducedMotion?: boolean;
 }
+
+/** Where the camera stands, as a direction from the island to the eye. */
+const OVERVIEW = new THREE.Vector3(0.14, 0.8, 1).normalize();
 
 function circle(color: string, opacity: number): THREE.LineLoop {
   const points = Array.from({ length: 96 }, (_, i) => {
@@ -124,7 +127,7 @@ export class WorldScene {
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    this.renderer.setClearColor('#04070c');
+    this.renderer.setClearColor(this.uniforms.uFog.value);
     this.renderer.info.autoReset = false;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.className = 'block size-full touch-none outline-none';
@@ -205,6 +208,9 @@ export class WorldScene {
     }
     const size = Math.max(world.width, world.height);
     this.uniforms.uFogRange.value.set(size * 1.6, size * 4.2);
+    // The sea has faded into the haze well before the view ends.
+    this.camera.far = Math.max(9000, size * 9);
+    this.camera.updateProjectionMatrix();
     this.controls.minDistance = 26;
     this.placeMemory();
     if (first) this.resetView(true);
@@ -218,6 +224,8 @@ export class WorldScene {
     this.uniforms.uLight.value = light;
     this.uniforms.uWarmth.value = temperature / 25;
     this.uniforms.uGrowth.value = growth;
+    lightSky(this.uniforms);
+    this.renderer.setClearColor(this.uniforms.uFog.value);
     this.dress(frame);
     if (this.world && this.field) {
       const seconds = this.uniforms.uTime.value;
@@ -314,16 +322,16 @@ export class WorldScene {
   }
 
   // -- framing ------------------------------------------------------------
-  /** The closest view that shows the whole world, centred in the space between the panels. */
+  /** The closest view that shows the whole island, centred in the space between the panels. */
   private overview(): { eye: THREE.Vector3; target: THREE.Vector3 } {
     const { width, height } = this.world ?? { width: 1, height: 1 };
-    const back = new THREE.Vector3(0.14, 0.8, 1).normalize();
+    const back = OVERVIEW.clone();
     const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
     const up = back.clone().cross(right);
     const pixels = { x: this.container.clientWidth || 1, y: this.container.clientHeight || 1 };
     const slope = Math.tan((this.camera.fov * Math.PI) / 360) / pixels.y;
-    const limitX = slope * Math.max(0.3 * pixels.x, pixels.x - this.insets.right - 60);
-    const limitY = slope * Math.max(0.3 * pixels.y, pixels.y - this.insets.bottom - 110);
+    const limitX = slope * Math.max(0.3 * pixels.x, pixels.x - this.insets.right - 32);
+    const limitY = slope * Math.max(0.3 * pixels.y, pixels.y - this.insets.bottom - 92);
     const target = new THREE.Vector3();
     const corner = new THREE.Vector3();
     let distance = Math.max(width, height);

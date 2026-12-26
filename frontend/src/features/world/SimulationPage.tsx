@@ -412,6 +412,14 @@ export function SimulationPage() {
                 ? 'This browser has no 3D graphics, so the world is drawn as a flat map. Click an organism to select it.'
                 : 'Drag to orbit, right-drag to pan, scroll to zoom, click to select. Height shows how dry the ground is; it does not affect movement.'}
             </p>
+            {!flat && (
+              <p className="mt-2 max-w-72 text-xs leading-relaxed text-mist-400">
+                The sea and the sky are scenery. The simulation ends at the line along the shore
+                {sim.world?.boundary === 'wrap'
+                  ? ', broken here because this world wraps round: what leaves on one side comes back on the other.'
+                  : '.'}
+              </p>
+            )}
             {stats && (
               <p className="data mt-2 text-[0.68rem] text-mist-400">
                 {Math.round(stats.fps)} frames/s, {stats.drawCalls} draw calls,{' '}

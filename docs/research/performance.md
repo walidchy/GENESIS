@@ -134,6 +134,30 @@ switched off pays nothing for it: the store is not created, and the published ru
 memory existed still end in the same state hashes
 ([research notes](README.md#checking-a-note)).
 
+## What a feature costs: the sea and the sky
+
+The 3D view used to draw the island alone on a dark ground. It now draws a sea to the horizon
+and a sky, so most of the picture is covered by one more shader. Costed before it was kept:
+the lab at 1440 by 900, `living-planet` paused at tick 0, drawn by the laptop's integrated
+graphics (Intel UHD, Direct3D 11), with the browser's limit of 60 pictures per second lifted
+so that the cost of a picture shows. Three readings of four seconds at each rendering level,
+the old scene and the new one served by the development server and measured within the same
+half hour, on mains power:
+
+| Rendering level | Island alone | With the sea and the sky |
+|---|---|---|
+| 0, glow | 68.4, 66.3, 68.7 | 67.7, 67.9, 71.5 |
+| 1, glow | 59.2, 68.2, 67.3 | 58.7, 73.7, 73.8 |
+| 2, no glow | 68.8, 71.5, 71.3 | 73.1, 73.8, 73.9 |
+| 3, no glow, 0.7 of the pixels each way | 72.5, 71.9, 72.5 | 74.0, 73.6, 73.6 |
+
+No cost that this measurement can see. The rates sit between 66 and 74 pictures per second
+whichever scene is drawn and almost whichever level, so something other than the scene sets
+them here, and the readings of one cell differ by more than the two scenes do. What the table
+supports is narrower than "free": on this machine the new scene stays above 60 pictures per
+second at every level. It was measured at one window size and with the world paused. The
+built application, measured afterwards with the script below, read 72 to 74 at every level.
+
 ## Experiments
 
 A multi-seed experiment runs its worlds in separate worker processes
@@ -170,3 +194,14 @@ cd backend
 
 The script prints the machine, the load from other programs before it starts, and the tables
 above as Markdown.
+
+The drawing rate of the 3D view, at each rendering level:
+
+```powershell
+cd frontend
+npm run build
+node scripts/framerate.mjs
+```
+
+It prints one row per level and the graphics adapter that drew them. To cost a change to the
+scene, run it before the change and after it.

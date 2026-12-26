@@ -12,7 +12,7 @@ import type { Frame, WorldSummary } from '../../../types/api';
 import type { RGB } from './field';
 import { surfaceAt, type TerrainField } from './field';
 import type { SceneUniforms } from './environment';
-import { FOG_GLSL } from './environment';
+import { FOG_GLSL, SUN_GLSL } from './environment';
 import type { MotionState } from './motion';
 
 const RINGS = 14;
@@ -109,6 +109,7 @@ function bodyMaterial(uniforms: SceneUniforms): THREE.ShaderMaterial {
       varying float vAlong, vTop;
       varying vec4 vState;
       ${FOG_GLSL}
+      ${SUN_GLSL}
       void main() {
         vec3 n = normalize(vNormal);
         vec3 view = normalize(vToCamera);
@@ -116,8 +117,8 @@ function bodyMaterial(uniforms: SceneUniforms): THREE.ShaderMaterial {
         float energy = vState.x;
         float flicker = mix(0.55 + 0.45 * sin(uTime * 17.0 + vState.z), 1.0, smoothstep(0.1, 0.55, vState.y));
 
-        vec3 sun = normalize(vec3(-0.55, 0.32 + 0.6 * uLight, -0.4));
-        float lit = mix(0.24, 0.3 + 0.6 * clamp(dot(n, sun), 0.0, 1.0), uLight);
+        float lambert = clamp(dot(n, sunDirection(uLight)), 0.0, 1.0);
+        float lit = mix(0.24, 0.3 + 0.6 * lambert, uLight);
         // Light travels along the body from head to tail like a pulse; it is brighter when fed.
         float pulse = smoothstep(0.75, 1.0, sin(vAlong * 9.0 + uTime * 2.6 + vState.z));
         float spine = smoothstep(0.35, 1.0, vTop);
