@@ -61,6 +61,10 @@ export interface Metrics {
   hunters: number;
   species: number;
   immigrants: number;
+  /** Mean number of places an organism remembers; 0 in a world without memory. */
+  memories?: number;
+  /** Share of the living that belong to the marked line (1 when every founder is marked). */
+  marked_share?: number;
 }
 
 /** The static backdrop, sent once per session. */
@@ -78,6 +82,11 @@ export interface WorldSummary {
   relief: number[][];
   /** Grows when the terrain itself changes (a meteor scorched it). */
   version: number;
+  /**
+   * How memory is set up in this world; null where nobody remembers anything. With `share`
+   * below 1 only that share of the founders, and their descendants, have memory.
+   */
+  memory?: { slots: number; radius: number; share: number } | null;
 }
 
 export type EventKind = 'drought' | 'bloom' | 'heatwave' | 'cold_snap' | 'meteor' | 'migration';
@@ -116,6 +125,11 @@ export interface Frame {
     diet: number[];
     /** Top speed in u/tick; shapes the body. */
     swift: number[];
+    /**
+     * Only in a world with memory: places each organism remembers now, and -1 for one whose
+     * line was founded without memory.
+     */
+    memory?: number[];
   };
   food: { x: number[]; y: number[] };
   climate: { light: number; temperature: number; growth: number; season: string | null };
@@ -215,6 +229,31 @@ export interface LearningReport {
   inborn: number[][] | null;
 }
 
+/** One remembered place, exactly as the engine stores it. */
+export interface MemoryPlace {
+  slot: number;
+  kind: 'food' | 'danger';
+  x: number;
+  y: number;
+  /** 1 when formed or refreshed, then fading. */
+  strength: number;
+  formed: number;
+  age: number;
+  /** The shortest way from the organism to the place; in a wrapped world it may cross an edge. */
+  dx: number;
+  dy: number;
+  distance: number;
+}
+
+export interface MemoryReport {
+  slots: number;
+  /** Size of a remembered place, in world units. */
+  radius: number;
+  /** False for an organism of the line that was founded without memory. */
+  remembers: boolean;
+  places: MemoryPlace[];
+}
+
 export interface OrganismReport {
   id: number;
   alive: boolean;
@@ -232,6 +271,8 @@ export interface OrganismReport {
   body: {
     x: number;
     y: number;
+    /** Direction it faces, in radians from the +x axis towards +y. */
+    heading: number;
     speed: number;
     energy: number;
     capacity: number;
@@ -246,6 +287,8 @@ export interface OrganismReport {
   action: { turn: number; throttle: number; eat: boolean } | null;
   network: NetworkReport | null;
   learning: LearningReport | null;
+  /** Null in a world without memory, and for the dead. */
+  memory?: MemoryReport | null;
 }
 
 export type ControlAction = 'play' | 'pause' | 'step' | 'speed' | 'reset';

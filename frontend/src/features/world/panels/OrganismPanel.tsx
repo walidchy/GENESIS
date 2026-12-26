@@ -7,6 +7,7 @@ import type { OrganismReport } from '../../../types/api';
 import { HUNTER_COLOR, GRAZER_COLOR } from '../chartColors';
 import { speciesColor } from '../scene/colors';
 import { senseLabel } from '../labels';
+import { MemoryView } from './MemoryView';
 import { NeuralNet } from './NeuralNet';
 import { ValueTable } from './ValueTable';
 
@@ -84,7 +85,7 @@ function GeneRow({ gene }: { gene: NonNullable<OrganismReport['genes']>[number] 
 function SenseRow({ name, value }: { name: string; value: number }) {
   const share = Math.min(1, Math.abs(value)) * 50;
   return (
-    <div className="grid grid-cols-[6.6rem_1fr_3.2rem] items-center gap-2 text-xs">
+    <div className="grid grid-cols-[8.2rem_1fr_3.2rem] items-center gap-2 text-xs">
       <span className="truncate text-mist-300">{senseLabel(name)}</span>
       <div className="relative h-1.5 rounded-full bg-abyss-600">
         <span className="absolute top-1/2 left-1/2 h-3 w-px -translate-y-1/2 bg-mist-500" />
@@ -133,11 +134,12 @@ export function OrganismPanel({
       <p className="p-6 text-sm leading-relaxed text-mist-300">
         Click any organism in the world to see its body, genes, senses and family, and what steers
         it: its network in a world of neural minds, its table of action values in a world of
-        learners or instincts.
+        learners or instincts, the places it remembers in a world with memory.
       </p>
     );
   }
-  const { body, genes, senses, network, learning } = report;
+  const { body, genes, senses, network, learning, memory } = report;
+  const sight = genes?.find((gene) => gene.name === 'sensor_range')?.value ?? 0;
   return (
     <div>
       <div className="px-4 py-3">
@@ -225,6 +227,18 @@ export function OrganismPanel({
               <SenseRow key={name} name={name} value={value} />
             ))}
           </div>
+        </Section>
+      )}
+      {memory && body && (
+        <Section
+          title="Memory"
+          hint={
+            memory.remembers
+              ? 'Places it stored during its own life. None of it is inherited, and each fades unless it is refreshed.'
+              : undefined
+          }
+        >
+          <MemoryView memory={memory} sight={sight} heading={body.heading} />
         </Section>
       )}
       {genes && (

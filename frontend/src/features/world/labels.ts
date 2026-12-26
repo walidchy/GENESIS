@@ -14,6 +14,12 @@ const READABLE: Record<string, string> = {
   threat_sin: 'threat left/right',
   threat_cos: 'threat ahead',
   threat_proximity: 'threat near',
+  memory_food_sin: 'recalled food l/r',
+  memory_food_cos: 'recalled food ahead',
+  memory_food_strength: 'food memory',
+  memory_danger_sin: 'recalled danger l/r',
+  memory_danger_cos: 'recalled danger ahead',
+  memory_danger_proximity: 'danger memory',
 };
 
 export function senseLabel(name: string): string {
