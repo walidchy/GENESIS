@@ -152,7 +152,7 @@ def test_instinct_is_inherited_and_never_changes_in_life() -> None:
 
 def test_offspring_inherit_the_inborn_table_not_what_the_parent_learned() -> None:
     """No Lamarckian inheritance: with mutation off, a child's table is its parent's at birth."""
-    engine = Engine(config("hybrid", reproduction={"weight_mutation_rate": 0.0}))
+    engine = Engine(config("hybrid", learning={"innate_mutation_rate": 0.0}))
     checked = 0
     for _ in range(900):
         before = engine.born_total
