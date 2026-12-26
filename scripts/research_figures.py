@@ -28,7 +28,14 @@ import re
 from html import escape
 from pathlib import Path
 
-from app.experiments.report import PALETTE, WIDTH, band_chart, step_chart, strip_chart
+from app.experiments.report import (
+    PALETTE,
+    WIDTH,
+    band_chart,
+    reaches_below,
+    step_chart,
+    strip_chart,
+)
 from app.experiments.runner import compare_survival, outcome_values
 
 INK, MUTED = "#16202a", "#5a6672"
@@ -49,6 +56,7 @@ SERIES_LABELS = {
     "lifespan": "Mean inherited lifespan",
     "thermal_tolerance": "Mean thermal tolerance",
     "carnivory": "Mean carnivory",
+    "marked_share": "Share of the marked line",
 }
 
 
@@ -67,8 +75,14 @@ def _legend(labels: list[str], top: float) -> tuple[str, float]:
     return "".join(parts), y + 20 - top
 
 
-def standalone(chart: str, title: str, note: str, legend: list[str] | None = None) -> str:
-    """Wrap one of the report's charts into a file that stands on its own."""
+CUT = "An interval of the mean is drawn down to zero, below which the quantity cannot fall."
+
+
+def standalone(chart: str, title: str, notes: list[str], legend: list[str] | None = None) -> str:
+    """Wrap one of the report's charts into a file that stands on its own.
+
+    ``notes`` are printed under the chart, one line each.
+    """
     match = re.match(r'<svg viewBox="0 0 (\d+) (\d+)"', chart)
     if match is None:
         raise ValueError("not a chart of the report")
@@ -76,7 +90,11 @@ def standalone(chart: str, title: str, note: str, legend: list[str] | None = Non
     head = 34.0
     keys, used = _legend(legend, head) if legend else ("", 0.0)
     offset = head + used + 4
-    height = offset + inner_height + 26
+    height = offset + inner_height + 10 + 16 * len(notes)
+    lines = "".join(
+        f'<text x="16" y="{offset + inner_height + 17 + 16 * index:.0f}">{escape(note)}</text>'
+        for index, note in enumerate(notes)
+    )
     placed = chart.replace(
         "<svg ", f'<svg x="0" y="{offset:.0f}" width="{WIDTH}" height="{inner_height}" ', 1
     )
@@ -86,8 +104,7 @@ def standalone(chart: str, title: str, note: str, legend: list[str] | None = Non
         f"<title>{escape(title)}</title><style>{STYLE}</style>"
         f'<rect width="{WIDTH}" height="{height:.0f}" fill="#ffffff"/>'
         f'<text class="title" x="16" y="22">{escape(title)}</text>'
-        f"{keys}{placed}"
-        f'<text x="16" y="{height - 9:.0f}">{escape(note)}</text>'
+        f"{keys}{placed}{lines}"
         "</svg>\n"
     )
 
@@ -106,21 +123,25 @@ def figures(result: dict, series: list[str]) -> dict[str, str]:
     outcome = result["outcomes"][key]
     unit = f" ({outcome['unit']})" if outcome["unit"] else ""
     summaries = {c["label"]: c["outcomes"][key] for c in result["conditions"]}
+    cut = reaches_below((summary["ci_low"] for summary in summaries.values()), 0.0)
     out = {
         "runs": standalone(
             strip_chart(outcome_values(result, key), summaries, outcome["unit"]),
             f"{outcome['label']}{unit}: every run, the mean and its 95% confidence interval",
-            source,
+            [source, CUT] if cut else [source],
         )
     }
     for name in series:
         chart = band_chart(result["conditions"], name, SERIES_LABELS.get(name, name))
         if chart:
+            cut = reaches_below(
+                (low for c in result["conditions"] for low in c["series"][name]["low"]), 0.0
+            )
             out[name.replace("_", "-")] = standalone(
                 chart,
                 f"{SERIES_LABELS.get(name, name)} over time: mean of each condition, "
                 "with the 95% interval of the mean",
-                source,
+                [source, CUT] if cut else [source],
                 labels,
             )
     survival = compare_survival(result)
@@ -128,7 +149,7 @@ def figures(result: dict, series: list[str]) -> dict[str, str]:
         out["survival"] = standalone(
             step_chart(survival["curves"], float(spec["ticks"])),
             "Share of runs with anyone still alive (Kaplan-Meier)",
-            source,
+            [source, "Curves that coincide are drawn a little apart so that each stays visible."],
             labels,
         )
     return out

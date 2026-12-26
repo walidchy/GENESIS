@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import copy
 import re
 from html.parser import HTMLParser
 
 import pytest
 
-from app.experiments.report import PALETTE, nice_ticks, render_report
+from app.experiments.report import (
+    PALETTE,
+    band_chart,
+    nice_ticks,
+    reaches_below,
+    render_report,
+    strip_chart,
+)
 from app.experiments.runner import run_experiment
 from app.experiments.spec import ExperimentSpec
 
@@ -183,3 +191,76 @@ def test_axis_ticks_are_round_and_enclose_the_data() -> None:
     assert flat[0] <= 5 <= flat[-1]
     assert len(flat) >= 2
     assert nice_ticks(float("nan"), 1) == [0.0, 1.0]
+
+
+def _summary(mean: float, low: float, high: float) -> dict:
+    return {"mean": mean, "ci_low": low, "ci_high": high}
+
+
+def _line_starts(chart: str) -> list[float]:
+    """Left ends of the interval lines of a strip chart (the thin, 1.5 wide ones)."""
+    return [float(x1) for x1 in re.findall(r'<line x1="([0-9.]+)"[^>]*stroke-width="1.5"', chart)]
+
+
+def test_an_interval_is_drawn_only_where_the_quantity_can_be() -> None:
+    values = {"few": [0.0, 0.0, 0.0, 190.0], "many": [100.0, 120.0, 140.0, 160.0]}
+    summaries = {"few": _summary(47.5, -103.7, 198.7), "many": _summary(130.0, 88.9, 171.1)}
+    chart = strip_chart(values, summaries, "organisms")
+    labels = re.findall(r'text-anchor="middle">([^<]+)</text>', chart)
+    assert labels[0] == "0", "a head count has no negative axis"
+    assert not any(label.startswith(("-", "−")) for label in labels)
+    left_edge = 190.0  # where the axis starts: the interval of 'few' begins exactly there
+    assert _line_starts(chart)[0] == pytest.approx(left_edge)
+
+    as_computed = strip_chart(values, summaries, "organisms", floor=None)
+    assert any(
+        label.startswith(("-", "−"))
+        for label in re.findall(r'text-anchor="middle">([^<]+)</text>', as_computed)
+    )
+
+
+def test_a_band_is_cut_at_zero_and_the_report_says_so() -> None:
+    series = {
+        "mean": [10.0, 5.0, 2.0],
+        "low": [4.0, -3.0, -6.0],
+        "high": [16.0, 13.0, 10.0],
+    }
+    conditions = [{"label": "a", "series": {"tick": [0, 500, 1000], "population": series}}]
+    chart = band_chart(conditions, "population", "Population")
+    axis = re.findall(r'text-anchor="end">([^<]+)</text>', chart)
+    assert not any(label.startswith(("-", "−")) for label in axis)
+    polygon = re.search(r'<polygon points="([^"]+)"', chart)
+    assert polygon is not None
+    heights = [float(point.split(",")[1]) for point in polygon.group(1).split()]
+    baseline = 280 - 34  # the y of zero: nothing of the band lies below it
+    assert max(heights) == pytest.approx(baseline)
+
+    assert reaches_below(series["low"], 0.0)
+    assert not reaches_below([4.0, None, 0.0], 0.0)
+    assert not reaches_below(series["low"], None)
+
+
+def test_the_last_tick_label_ends_at_the_edge_of_the_chart() -> None:
+    series = {"mean": [1.0, 2.0], "low": [0.5, 1.5], "high": [1.5, 2.5]}
+    conditions = [{"label": "a", "series": {"tick": [0, 20000], "population": series}}]
+    chart = band_chart(conditions, "population", "Population")
+    last = re.search(r'<text x="([0-9.]+)" y="\d+" text-anchor="(\w+)">20,000</text>', chart)
+    assert last is not None
+    assert last.group(2) == "end"
+    assert float(last.group(1)) == pytest.approx(760 - 16)
+    first = re.search(r'<text x="([0-9.]+)" y="\d+" text-anchor="(\w+)">0</text>', chart)
+    assert first is not None
+    assert first.group(2) == "middle"
+
+
+def test_report_notes_an_interval_that_reaches_below_zero(result: dict, page: str) -> None:
+    key = result["spec"]["primary_outcome"]
+    lows = [condition["outcomes"][key]["ci_low"] for condition in result["conditions"]]
+    assert ("reach below zero" in page) == any(low < 0 for low in lows)
+
+    wide = copy.deepcopy(result)
+    wide["conditions"][0]["outcomes"][key]["ci_low"] = -40.0
+    wide["conditions"][0]["series"]["population"]["low"][-1] = -12.0
+    noted = render_report(wide)
+    assert "reach below zero" in noted
+    assert "The band is cut at zero" in noted
