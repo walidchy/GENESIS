@@ -112,8 +112,9 @@ export class Lab {
     await this.settled();
   }
 
+  /** What the page says the world is doing, so that a failure names what it said instead. */
   async expectStatus(status: 'paused' | 'running' | 'stopped' | 'extinct'): Promise<void> {
-    await expect(this.page.locator('header').getByText(status, { exact: true })).toBeVisible();
+    await expect(this.page.getByRole('status', { name: 'State of the world' })).toHaveText(status);
   }
 
   async tick(): Promise<number> {

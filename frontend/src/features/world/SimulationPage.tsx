@@ -238,7 +238,9 @@ export function SimulationPage() {
                     tone={extinct ? 'alarm' : running ? 'lumen' : 'neutral'}
                     live={running}
                   />
-                  {extinct ? 'extinct' : status}
+                  <span role="status" aria-label="State of the world">
+                    {extinct ? 'extinct' : status}
+                  </span>
                 </Badge>
               </div>
               {question && (
