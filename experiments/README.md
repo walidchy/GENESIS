@@ -29,6 +29,7 @@ written up in `docs/research/`.
 | `memory-even-food.json` | Does the remembering line still gain when food grows evenly everywhere? | 3 × 12 × 6,000 |
 | `memory-even-food-more-seeds.json` | The same question on 24 new worlds, written after the first run left it open | 3 × 24 × 6,000 |
 | `memory-whole-population.json` | Does a world carry more organisms when all of them remember where they ate than when none does? | 3 × 10 × 5,000 |
+| `memory-upkeep.json` | How much must a memory cost to keep before the line that has one stops gaining on the line that has none? | 4 × 12 × 6,000 |
 
 Each design names one primary outcome and, where it has one, a control condition that the
 others are compared with.

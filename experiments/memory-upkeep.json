@@ -1,0 +1,31 @@
+{
+  "name": "The price of remembering",
+  "question": "How much must a memory cost to keep before the line that has one stops gaining on the line that has none?",
+  "hypothesis": "Stated after the competition runs, where the default upkeep left no visible mark. The gain should shrink as the upkeep rises and turn into a loss between four and sixteen times the default. At sixteen times, four places cost 0.064 energy units per tick to keep, more than a founder at rest spends on everything else (0.043), and no foraging gain measured so far is that large: there the remembering line should fall below one half. At four times (0.016 per tick) it should still gain, by less than at the default.",
+  "preset": "first-life",
+  "base": {
+    "world": { "width": 700, "height": 700, "obstacle_count": 4 },
+    "resources": { "initial_food": 80, "max_food": 80, "regen_rate": 1.2, "patchiness": 3.0 },
+    "organisms": {
+      "initial_population": 110,
+      "max_population": 900,
+      "memory": { "share": 0.5 }
+    }
+  },
+  "conditions": [
+    { "label": "marker only", "overrides": { "organisms.memory.slots": 0 } },
+    { "label": "upkeep 0.001", "overrides": { "organisms.memory.slots": 4 } },
+    {
+      "label": "upkeep 0.004",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.004 }
+    },
+    {
+      "label": "upkeep 0.016",
+      "overrides": { "organisms.memory.slots": 4, "organisms.memory.upkeep": 0.016 }
+    }
+  ],
+  "control": "marker only",
+  "seeds": [801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812],
+  "ticks": 6000,
+  "primary_outcome": "marked_share"
+}
