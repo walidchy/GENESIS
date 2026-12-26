@@ -59,9 +59,18 @@ function explain(cause: unknown, fallback: string): string {
   return cause instanceof ApiError && cause.status > 0 ? cause.message : fallback;
 }
 
-const OFFLINE = 'The GENESIS backend is not reachable. Start it and reload.';
+/** What `error` says when the engine does not answer at all. */
+export const OFFLINE = 'The GENESIS backend is not reachable. Start it and reload.';
 
-export function useSimulation(initialPreset = 'living-planet'): Simulation {
+export interface SimulationOptions {
+  /** Whether to keep asking for the recorded history. A page with no timeline has no use for it. */
+  history?: boolean;
+}
+
+export function useSimulation(
+  initialPreset = 'living-planet',
+  { history = true }: SimulationOptions = {},
+): Simulation {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [universes, setUniverses] = useState<SessionSummary[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -150,7 +159,7 @@ export function useSimulation(initialPreset = 'living-planet'): Simulation {
 
   // Poll the recorded history while the page is visible.
   useEffect(() => {
-    if (!activeId) return;
+    if (!activeId || !history) return;
     const abort = new AbortController();
     const poll = () => {
       if (!document.hidden) refreshTimeline(activeId, abort.signal).catch(() => undefined);
@@ -161,7 +170,7 @@ export function useSimulation(initialPreset = 'living-planet'): Simulation {
       abort.abort();
       window.clearInterval(timer);
     };
-  }, [activeId, refreshTimeline]);
+  }, [activeId, history, refreshTimeline]);
 
   const summary = universes.find((u) => u.id === activeId) ?? null;
   const parentId = summary?.parent ?? null;

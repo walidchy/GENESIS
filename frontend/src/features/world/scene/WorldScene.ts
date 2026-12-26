@@ -57,10 +57,29 @@ export interface SceneOptions extends SceneCallbacks {
   /** Fix the rendering level instead of adapting it. */
   level?: number;
   reducedMotion?: boolean;
+  /**
+   * A picture to look at, not an instrument: the camera stands low and close with the horizon
+   * in view and turns slowly round the island, and the pointer does nothing.
+   */
+  vista?: boolean;
 }
 
-/** Where the camera stands, as a direction from the island to the eye. */
+/** Where the camera of the lab stands, as a direction from the island to the eye. */
 const OVERVIEW = new THREE.Vector3(0.14, 0.8, 1).normalize();
+const FOV = 42;
+/** How a vista stands: low and close, with the horizon in the upper part of the picture. */
+const VISTA = {
+  fov: 54,
+  /** Height of the eye above the horizon, and the side it starts on, in radians. */
+  elevation: 0.22,
+  azimuth: 0.28,
+  /** Share of the picture's width the island takes where the eye rests on it. */
+  across: 0.92,
+  /** Least share of the picture's height the island takes from front to back. */
+  deep: 0.24,
+  /** Where the middle of the island sits, as a share of the picture's height from the top. */
+  rests: 0.34,
+};
 
 function circle(color: string, opacity: number): THREE.LineLoop {
   const points = Array.from({ length: 96 }, (_, i) => {
@@ -81,7 +100,7 @@ export class WorldScene {
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(42, 1, 2, 9000);
+  private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 2, 9000);
   private readonly controls: OrbitControls;
   private readonly uniforms = createUniforms();
   private readonly motion = new MotionBuffer();
@@ -117,6 +136,8 @@ export class WorldScene {
   private busyUntil = 0;
   private smoothed = 1000 / 60;
   private pressed: { x: number; y: number } | null = null;
+  private drawing = true;
+  private placed = false; // a vista has put the camera somewhere, so its side can be kept
 
   constructor(
     private readonly container: HTMLElement,
@@ -154,6 +175,12 @@ export class WorldScene {
       this.home = false;
     });
     this.controls.addEventListener('change', () => (this.busyUntil = performance.now() + 800));
+    if (options.vista) {
+      this.camera.fov = VISTA.fov;
+      this.controls.enabled = false;
+      this.controls.autoRotate = !options.reducedMotion;
+      this.controls.autoRotateSpeed = 0.28;
+    }
 
     const trail = new THREE.BufferGeometry();
     trail.setAttribute(
@@ -177,9 +204,13 @@ export class WorldScene {
     );
 
     const canvas = this.renderer.domElement;
-    canvas.addEventListener('pointerdown', this.onPointerDown);
-    canvas.addEventListener('pointerup', this.onPointerUp);
-    canvas.addEventListener('pointermove', this.onPointerMove);
+    if (options.vista) {
+      canvas.style.pointerEvents = 'none';
+    } else {
+      canvas.addEventListener('pointerdown', this.onPointerDown);
+      canvas.addEventListener('pointerup', this.onPointerUp);
+      canvas.addEventListener('pointermove', this.onPointerMove);
+    }
     this.resizer = new ResizeObserver(() => {
       this.resize();
       this.reframe();
@@ -287,6 +318,11 @@ export class WorldScene {
     this.renderer.domElement.style.cursor = radius === null ? '' : 'crosshair';
   }
 
+  /** Stop drawing while nobody can see the picture; start again when somebody can. */
+  setDrawing(drawing: boolean): void {
+    this.drawing = drawing;
+  }
+
   resetView(animate = false): void {
     if (!this.world) return;
     const size = Math.max(this.world.width, this.world.height);
@@ -295,7 +331,9 @@ export class WorldScene {
     this.following = false;
     this.home = true;
     if (animate && !this.options.reducedMotion) {
-      const start = new THREE.Vector3(size * 0.75, size * 0.2, size * 0.85);
+      const start = this.options.vista
+        ? end.clone().add(new THREE.Vector3(size * 0.1, size * 0.3, size * 0.45))
+        : new THREE.Vector3(size * 0.75, size * 0.2, size * 0.85);
       this.intro = { from: performance.now(), start, end };
       this.camera.position.copy(start);
     } else {
@@ -322,8 +360,33 @@ export class WorldScene {
   }
 
   // -- framing ------------------------------------------------------------
+  /**
+   * Where a vista looks from: across the island from low down, as close as lets it fill the
+   * width of the picture, and on a narrow screen closer still, so that it never shrinks to a
+   * sliver. The sea and the sky take the rest of the picture.
+   */
+  private vista(): { eye: THREE.Vector3; target: THREE.Vector3 } {
+    const { width, height } = this.world ?? { width: 1, height: 1 };
+    const size = Math.max(width, height);
+    const vertical = Math.tan((VISTA.fov * Math.PI) / 360);
+    const fills = size / 2 / (VISTA.across * vertical * this.camera.aspect);
+    const stays = (size * Math.sin(VISTA.elevation)) / (2 * VISTA.deep * vertical);
+    const target = new THREE.Vector3(0, this.field?.waterHeight ?? 0, 0);
+    // The camera turns round the island by itself: a new fit keeps the side it has reached.
+    const from = this.camera.position.clone().sub(target);
+    const azimuth = this.placed ? Math.atan2(from.x, from.z) : VISTA.azimuth;
+    const back = new THREE.Vector3(
+      Math.sin(azimuth) * Math.cos(VISTA.elevation),
+      Math.sin(VISTA.elevation),
+      Math.cos(azimuth) * Math.cos(VISTA.elevation),
+    );
+    this.placed = true;
+    return { eye: target.clone().addScaledVector(back, Math.min(fills, stays)), target };
+  }
+
   /** The closest view that shows the whole island, centred in the space between the panels. */
   private overview(): { eye: THREE.Vector3; target: THREE.Vector3 } {
+    if (this.options.vista) return this.vista();
     const { width, height } = this.world ?? { width: 1, height: 1 };
     const back = OVERVIEW.clone();
     const right = new THREE.Vector3(0, 1, 0).cross(back).normalize();
@@ -395,7 +458,10 @@ export class WorldScene {
     const level = LEVELS[this.level] ?? LEVELS[0];
     const ratio = Math.min(window.devicePixelRatio || 1, level.pixelRatio);
     this.camera.aspect = width / height;
-    const { right, bottom } = this.insets;
+    // A vista keeps the island above the middle, where the page leaves the picture clear.
+    const { right, bottom } = this.options.vista
+      ? { right: 0, bottom: (1 - 2 * VISTA.rests) * height }
+      : this.insets;
     this.camera.setViewOffset(width, height, right / 2, bottom / 2, width, height);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false);
@@ -423,6 +489,10 @@ export class WorldScene {
 
   private readonly tick = (now: number): void => {
     this.raf = requestAnimationFrame(this.tick);
+    if (!this.drawing) {
+      this.last = 0; // the time away is not a slow frame
+      return;
+    }
     const delta = this.last ? now - this.last : 16;
     this.last = now;
     const idle = now > this.busyUntil && !this.intro && !this.pressed;

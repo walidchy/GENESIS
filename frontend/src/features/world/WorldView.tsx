@@ -35,6 +35,13 @@ interface WorldViewProps {
   onPlace: (x: number, y: number) => void;
   /** Told once, if the flat map has to stand in for the 3D scene. */
   onFlat?: () => void;
+  /**
+   * A picture to look at and not an instrument: the scene is seen from low down with the
+   * horizon in view, turns slowly, fills its box and takes no clicks.
+   */
+  vista?: boolean;
+  /** False while nobody can see the view, so that it stops drawing. */
+  drawing?: boolean;
   ref?: React.Ref<WorldViewHandle>;
 }
 
@@ -46,6 +53,7 @@ function fixedLevel(): number | undefined {
 export function WorldView(props: WorldViewProps) {
   const { world, frameRef, onFrame, sessionId, mode, selected, species } = props;
   const { senseRadius, memory, following, placing, insets, onSelect, onPlace, onFlat, ref } = props;
+  const { vista = false, drawing = true } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<WorldScene | null>(null);
   const [flat, setFlat] = useState(false);
@@ -74,6 +82,7 @@ export function WorldView(props: WorldViewProps) {
           onPlace: (x, y) => callbacks.current.onPlace(x, y),
           level: fixedLevel(),
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+          vista,
         });
         setScene(created);
       })
@@ -85,7 +94,7 @@ export function WorldView(props: WorldViewProps) {
       created?.dispose();
       setScene(null);
     };
-  }, []);
+  }, [vista]);
 
   useEffect(() => {
     scene?.clear();
@@ -105,6 +114,7 @@ export function WorldView(props: WorldViewProps) {
   useEffect(() => scene?.setMemory(memory?.places ?? null, memory?.radius ?? 0), [scene, memory]);
   useEffect(() => scene?.setFollowing(following), [scene, following]);
   useEffect(() => scene?.setPlacing(placing), [scene, placing]);
+  useEffect(() => scene?.setDrawing(drawing), [scene, drawing]);
   const { right, bottom } = insets;
   useEffect(() => scene?.setInsets(right, bottom), [scene, right, bottom]);
 
@@ -122,8 +132,9 @@ export function WorldView(props: WorldViewProps) {
         look={{ mode, slots: world?.memory?.slots ?? 0, selected, sight: senseRadius }}
         placing={placing !== null}
         insets={insets}
-        onSelect={onSelect}
-        onPlace={onPlace}
+        top={vista ? 0 : undefined}
+        onSelect={vista ? undefined : onSelect}
+        onPlace={vista ? undefined : onPlace}
       />
     );
   }

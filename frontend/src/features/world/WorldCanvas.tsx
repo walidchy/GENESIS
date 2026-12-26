@@ -18,6 +18,7 @@ export function WorldCanvas({
   look,
   placing = false,
   insets = { right: 0, bottom: 0 },
+  top = HEADER,
   onSelect,
   onPlace,
 }: {
@@ -28,6 +29,8 @@ export function WorldCanvas({
   placing?: boolean;
   /** Pixels hidden behind panels on the right and at the bottom. */
   insets?: { right: number; bottom: number };
+  /** Pixels kept free above the map; the height of the lab's header unless told otherwise. */
+  top?: number;
   /** Called with the organism under a click, or null for open ground. */
   onSelect?: (id: number | null) => void;
   onPlace?: (x: number, y: number) => void;
@@ -89,7 +92,7 @@ export function WorldCanvas({
     <div
       ref={containerRef}
       className="absolute left-0 overflow-hidden bg-abyss-950"
-      style={{ top: HEADER, right: insets.right, bottom: insets.bottom }}
+      style={{ top, right: insets.right, bottom: insets.bottom }}
     >
       <canvas
         ref={canvasRef}
