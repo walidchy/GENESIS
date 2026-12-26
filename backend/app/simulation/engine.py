@@ -321,7 +321,13 @@ class Engine:
         p = pop.phenotype
         over = degrees_outside_band(temperature, p["thermal_optimum"], p["thermal_tolerance"])
         cost = maintenance_cost(
-            p["size"], p["sensor_range"], p["max_speed"], p["metabolic_efficiency"], cfg
+            p["size"],
+            p["sensor_range"],
+            p["max_speed"],
+            p["lifespan"],
+            p["thermal_tolerance"],
+            p["metabolic_efficiency"],
+            cfg,
         )
         cost = cost + movement_cost(p["size"], pop.speed, cfg) + thermal_cost(over, cfg)
         cost = cost + np.where(action[:, EAT] > 0.5, cfg.eat_attempt_cost, 0.0)

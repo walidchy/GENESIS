@@ -31,7 +31,7 @@ def test_movement_cost_is_quadratic_in_speed() -> None:
 
 def test_a_frugal_metabolism_pays_less_maintenance() -> None:
     cfg = _cfg(basal_rate=0.1, sensor_rate=0.02, speed_capacity_rate=0.01)
-    args = (np.array([1.0]), np.array([60.0]), np.array([2.0]))
+    args = (np.array([1.0]), np.array([60.0]), np.array([2.0]), np.array([2500.0]), np.array([8.0]))
     spendthrift = maintenance_cost(*args, np.array([0.0]), cfg)
     frugal = maintenance_cost(*args, np.array([1.0]), cfg)
     assert np.isclose(frugal[0], spendthrift[0] * (1 - EFFICIENCY_DISCOUNT))

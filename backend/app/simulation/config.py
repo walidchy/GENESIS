@@ -174,6 +174,24 @@ class MetabolismConfig(ConfigModel):
     speed_capacity_rate: float = Field(
         0.004, ge=0, le=1, description="Cost per tick per unit of maximum speed capacity."
     )
+    longevity_rate: float = Field(
+        0.002,
+        ge=0,
+        le=1,
+        description=(
+            "Upkeep of a body built to last: cost per tick for each 1000 ticks of inherited "
+            "lifespan, paid whether or not the organism lives that long."
+        ),
+    )
+    tolerance_rate: float = Field(
+        0.003,
+        ge=0,
+        le=1,
+        description=(
+            "Upkeep of thermal tolerance: cost per tick for each 10 degrees of inherited "
+            "tolerance, paid whether or not the organism meets such temperatures."
+        ),
+    )
     eat_attempt_cost: float = Field(
         0.01, ge=0, le=5, description="Cost of an eat action in a tick (successful or not)."
     )
