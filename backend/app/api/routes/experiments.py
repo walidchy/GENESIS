@@ -123,8 +123,15 @@ def compare_experiment(
 ) -> dict[str, Any]:
     result = _finished(request, experiment_id)
     outcome = outcome or result["spec"]["primary_outcome"]
-    if outcome not in OUTCOMES:
-        raise HTTPException(status_code=422, detail=f"unknown outcome {outcome!r}")
+    if outcome not in result["outcomes"]:
+        # A result is read with the outcomes its own engine measured, never with today's list.
+        if outcome not in OUTCOMES:
+            raise HTTPException(status_code=422, detail=f"unknown outcome {outcome!r}")
+        engine = result["provenance"]["engine_version"]
+        raise HTTPException(
+            status_code=422,
+            detail=f"engine {engine}, which produced this result, did not measure {outcome!r}",
+        )
     try:
         comparison = compare_outcome(result, outcome, alpha, paired)
     except ValueError as error:

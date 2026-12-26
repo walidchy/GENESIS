@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.core.settings import Settings
 from app.main import create_app
+from app.persistence.models import Experiment
 
 SPEC = {
     "name": "Food supply (API)",
@@ -146,6 +147,24 @@ def test_a_running_experiment_can_be_cancelled_and_has_no_result(lab: TestClient
     assert cancelled["status"] == "cancelled"
     assert "result" not in cancelled
     assert lab.post(f"/api/v1/experiments/{experiment_id}/cancel").status_code == 409
+
+
+def test_a_stored_result_is_compared_only_on_what_it_measured(lab: TestClient) -> None:
+    experiment_id = lab.post("/api/v1/experiments", json=SPEC).json()["id"]
+    wait_for(lab, experiment_id)
+    # Left as an earlier engine would have stored it: that engine did not measure body size.
+    with lab.app.state.db.session() as session:
+        row = session.get(Experiment, experiment_id)
+        row.summary = {
+            **row.summary,
+            "outcomes": {k: v for k, v in row.summary["outcomes"].items() if k != "mean_size"},
+        }
+
+    url = f"/api/v1/experiments/{experiment_id}/compare"
+    refused = lab.get(url, params={"outcome": "mean_size"})
+    assert refused.status_code == 422
+    assert "did not measure 'mean_size'" in refused.json()["error"]["message"]
+    assert lab.get(url).status_code == 200  # what it did measure is still compared
 
 
 def test_analysis_compare_accepts_any_per_run_values(lab: TestClient) -> None:

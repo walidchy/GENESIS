@@ -5,15 +5,9 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { usePolling } from '../../hooks/usePolling';
 import { experimentsApi } from '../../services/experiments';
-import type {
-  Assumption,
-  Band,
-  ExperimentDetail,
-  Outcome,
-  TestResult,
-} from '../../types/experiments';
+import type { Assumption, Band, ExperimentDetail, TestResult } from '../../types/experiments';
 import { BandChart } from './BandChart';
-import { conditionColor, formatP, formatValue } from './design';
+import { conditionColor, formatP, formatValue, measuredOutcomes } from './design';
 import { StripPlot } from './StripPlot';
 import { SurvivalChart } from './SurvivalChart';
 
@@ -57,12 +51,10 @@ function testLine(test: TestResult): string {
 
 export function ResultView({
   detail,
-  outcomes,
   onCancel,
   onDelete,
 }: {
   detail: ExperimentDetail;
-  outcomes: Outcome[];
   onCancel: () => void;
   onDelete: () => void;
 }) {
@@ -83,7 +75,9 @@ export function ResultView({
       ),
     120_000,
   );
-  const outcome = outcomes.find((o) => o.key === outcomeKey);
+  // A result is read with the outcomes its own engine measured and described, not today's list.
+  const measured = result ? measuredOutcomes(result) : [];
+  const outcome = measured.find((o) => o.key === outcomeKey);
   const active = detail.status === 'queued' || detail.status === 'running';
   const share = detail.runs_total ? detail.runs_done / detail.runs_total : 0;
   const comparison = report?.comparison;
@@ -163,7 +157,7 @@ export function ResultView({
                   value={outcomeKey}
                   onChange={(event) => setOutcomeKey(event.target.value)}
                 >
-                  {outcomes.map((o) => (
+                  {measured.map((o) => (
                     <option key={o.key} value={o.key}>
                       {o.label}
                       {o.key === spec.primary_outcome ? ' (declared)' : ''}
@@ -205,15 +199,18 @@ export function ResultView({
               <StripPlot
                 label={`${outcome?.label ?? outcomeKey} of every run, by condition`}
                 unit={outcome?.unit ?? ''}
-                rows={result.conditions.map((condition, i) => ({
-                  label: condition.label,
-                  color: conditionColor(i),
-                  summary:
-                    condition.outcomes[outcomeKey] ?? condition.outcomes[spec.primary_outcome]!,
-                  runs: result.runs
-                    .filter((run) => run.condition === condition.label)
-                    .map((run) => ({ seed: run.seed, value: run.outcomes[outcomeKey] ?? 0 })),
-                }))}
+                rows={result.conditions.flatMap((condition, i) => {
+                  // Only what was recorded is drawn: a missing value is left out, never a zero.
+                  const summary = condition.outcomes[outcomeKey];
+                  if (!summary) return [];
+                  const runs = result.runs.flatMap((run) => {
+                    const value = run.outcomes[outcomeKey];
+                    return run.condition === condition.label && value !== undefined
+                      ? [{ seed: run.seed, value }]
+                      : [];
+                  });
+                  return [{ label: condition.label, color: conditionColor(i), summary, runs }];
+                })}
               />
             </div>
             <div className="overflow-x-auto">
@@ -465,11 +462,14 @@ export function ResultView({
                 value={seriesKey}
                 onChange={(event) => setSeriesKey(event.target.value)}
               >
-                {SERIES.map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
+                {/* A result stored by an earlier engine may lack a series recorded since. */}
+                {SERIES.filter(([key]) => key in (result.conditions[0]?.series ?? {})).map(
+                  ([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ),
+                )}
               </select>
             </div>
             <div className="panel p-4">

@@ -8,6 +8,7 @@ import {
   EMPTY_DRAFT,
   formatP,
   formatValue,
+  measuredOutcomes,
   parameterName,
   parseLevel,
   readSpecFile,
@@ -165,6 +166,18 @@ describe('helpers', () => {
     expect(
       checkDraft({ ...draft, levels: ['1', '3'], control: 2 }, parameter).spec?.control,
     ).toBeNull();
+  });
+
+  it('reads a result with the outcomes that result holds, in its own words', () => {
+    const population = { label: 'Mean population', unit: 'organisms', description: 'Average.' };
+    const lifespan = { label: 'Mean lifespan', unit: 'ticks', description: 'Mean age at death.' };
+    expect(
+      measuredOutcomes({ outcomes: { mean_population: population, mean_lifespan: lifespan } }),
+    ).toEqual([
+      { key: 'mean_population', ...population },
+      { key: 'mean_lifespan', ...lifespan },
+    ]);
+    expect(measuredOutcomes({ outcomes: {} })).toEqual([]);
   });
 
   it('reads a survival curve as steps', () => {

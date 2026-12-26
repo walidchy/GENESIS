@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +8,8 @@ import { ExperimentsPage } from './ExperimentsPage';
 const OUTCOMES = [
   { key: 'mean_population', label: 'Mean population', unit: 'organisms', description: 'Average.' },
   { key: 'mean_size', label: 'Mean size', unit: '', description: 'Body size.' },
+  // measured by the engine of today, not by the one that produced the stored result below
+  { key: 'mean_thermal_tolerance', label: 'Mean thermal tolerance', unit: '°', description: '' },
 ];
 const PARAMETERS = [
   {
@@ -82,7 +84,10 @@ const DETAIL = {
   },
   result: {
     result_version: 1,
-    outcomes: {},
+    outcomes: {
+      mean_population: { label: 'Mean population', unit: 'organisms', description: 'Average.' },
+      mean_size: { label: 'Mean body size', unit: '', description: 'As this result measured it.' },
+    },
     conditions: [condition('low', 100), condition('high', 200)],
     runs: [1, 2, 3].flatMap((seed) =>
       ['low', 'high'].map((label) => ({
@@ -97,7 +102,7 @@ const DETAIL = {
       })),
     ),
     provenance: {
-      engine_version: '0.2.0',
+      engine_version: '0.3.0',
       python: '3.13.2',
       numpy: '2.5.5',
       platform: 'Windows',
@@ -294,6 +299,25 @@ describe('ExperimentsPage', () => {
       'href',
       '/api/v1/experiments/7/report?alpha=0.05&paired=false',
     );
+  });
+
+  it('reads a stored result with what it measured, in its own words', async () => {
+    stubApi([BRIEF]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Food supply/ }));
+    const outcome = await screen.findByLabelText('Outcome');
+    const offered = (select: HTMLElement) =>
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+    expect(offered(outcome)).toEqual(['Mean population (declared)', 'Mean body size']);
+    fireEvent.change(outcome, { target: { value: 'mean_size' } });
+    expect(screen.getByText('As this result measured it.')).toBeInTheDocument();
+    // the series this result recorded: population and body size, nothing a later engine added
+    expect(offered(screen.getByLabelText('Quantity over time'))).toEqual([
+      'Population',
+      'Mean body size',
+    ]);
   });
 
   it('shows when runs died out and how hunters and grazers compare with the model', async () => {
