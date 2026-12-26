@@ -185,6 +185,42 @@ def test_a_pause_between_two_batches_is_told_to_the_viewers() -> None:
     assert paused["rate"] == 0.0
 
 
+def test_a_play_that_arrives_while_the_pause_is_being_told_still_runs_the_world() -> None:
+    """The loop tells its viewers of a pause before it ends. A play that lands during the telling
+    finds the loop still alive and starts no other, so the loop itself must go round again:
+    otherwise the world says "running" and stands still."""
+
+    async def scenario() -> tuple[dict, dict]:
+        session = Session(_config())
+        queue = session.subscribe()
+        encode = session._encode
+        telling, go_on = threading.Event(), threading.Event()
+
+        def held_while_paused() -> str:
+            if session.status == "paused":
+                telling.set()
+                go_on.wait(10)
+            return encode()
+
+        session._encode = held_while_paused
+        session.play()
+        await _next(queue)
+        session.pause()
+        await asyncio.to_thread(telling.wait, 10)  # the loop is now making the "paused" frame
+        session.play()
+        stood = {"tick": session.engine.tick}
+        go_on.set()
+        frame = await _next(queue)
+        while frame["tick"] <= stood["tick"]:
+            frame = await _next(queue)
+        await session.stop()
+        return stood, frame
+
+    stood, later = asyncio.run(scenario())
+    assert later["tick"] > stood["tick"]
+    assert later["status"] == "running"
+
+
 def test_resettling_an_ended_world_is_told_to_the_viewers() -> None:
     from app.simulation.config import EventSpec
 

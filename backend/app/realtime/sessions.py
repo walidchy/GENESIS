@@ -279,6 +279,21 @@ class Session:
             self._task = asyncio.ensure_future(self._loop())
 
     async def _loop(self) -> None:
+        """Advance the world while it runs, and tell the viewers when it pauses.
+
+        A play that arrives while the pause is being told finds this task alive, so
+        :meth:`_ensure_loop` starts no other: the task goes round again itself.
+        """
+        while self.status == "running":
+            await self._advance_while_running()
+            self.rate = 0.0
+            if self.status == "paused" and self._subscribers:
+                # A pause usually lands between two batches, after the last frame went out
+                # saying "running". Without this frame a viewer would go on showing a run in
+                # progress.
+                await self._broadcast()
+
+    async def _advance_while_running(self) -> None:
         clock = asyncio.get_running_loop().time
         last = last_batch = clock()
         owed = 1.0
@@ -301,11 +316,6 @@ class Session:
                 last_batch = finished
                 self._publish(message)
             await asyncio.sleep(max(0.002, 1.0 / FPS - (clock() - started)))
-        self.rate = 0.0
-        if self.status == "paused" and self._subscribers:
-            # A pause usually lands between two batches, after the last frame went out saying
-            # "running". Without this frame a viewer would go on showing a run in progress.
-            await self._broadcast()
 
     async def _halt(self) -> None:
         self.status = "stopped"
