@@ -23,6 +23,8 @@ SERIES = (
     "mean_generation",
     "gene_variance",
     "mean_pairwise_distance",
+    "memories",
+    "marked_share",
 )
 
 
