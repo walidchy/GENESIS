@@ -4,8 +4,10 @@ Food is a flat list of pellet positions. Each tick the field spawns an expected
 ``λ = regen_rate · (1 − F/K)`` new pellets (Poisson), so growth is fast when food is scarce
 and stops at the carrying capacity ``K = max_food`` — a logistic ceiling, not a hard clamp.
 Spawn locations are drawn with probability proportional to each terrain cell's fertility, so
-forests and wetlands fill in faster than deserts. Pellets that would fall inside a rock are
-dropped. Eating removes pellets by index.
+forests and wetlands fill in faster than deserts. ``patchiness`` is the power the fertility is
+raised to first: 0 spreads growth evenly, and a value above 1 gathers it on the best ground
+without changing how much grows. Pellets that would fall inside a rock are dropped. Eating
+removes pellets by index.
 
 Determinism: every draw comes from the ``resources`` generator.
 """
@@ -36,6 +38,8 @@ class FoodField:
         self.terrain = terrain
         # Per-cell spawn weights: fertility, zeroed on cells whose centre sits inside a rock.
         fertility = FERTILITY[terrain.biome].astype(np.float64)
+        if self.config.patchiness != 1.0:  # 1 leaves the weights exactly as the biomes give them
+            fertility = fertility**self.config.patchiness
         cx = (np.arange(terrain.nx) + 0.5) * terrain.cell
         cy = (np.arange(terrain.ny) + 0.5) * terrain.cell
         gx, gy = np.meshgrid(cx, cy)

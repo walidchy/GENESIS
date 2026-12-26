@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from app.environment.resources import FoodField
 from app.environment.terrain import build_terrain
@@ -76,3 +77,43 @@ def test_fertility_bias_favours_forest_over_desert() -> None:
     # Uniform biome means uniform weights; both place all requested pellets.
     assert forest.count == 800
     assert desert.count == 800
+
+
+def _patchy(patchiness: float) -> tuple:
+    return _field(
+        ResourceConfig(initial_food=0, max_food=4000, regen_rate=40.0, patchiness=patchiness)
+    )
+
+
+def _share_on_best_ground(field: FoodField) -> float:
+    fertility = field.terrain.sample(field.x, field.y)[2]
+    return float((fertility >= 1.35).mean())  # forest and wetland
+
+
+def test_patchiness_of_one_is_the_world_as_the_biomes_give_it() -> None:
+    plain, _ = _field(ResourceConfig(initial_food=0, max_food=4000, regen_rate=40.0))
+    explicit, _ = _patchy(1.0)
+    assert np.array_equal(plain._cell_prob, explicit._cell_prob)
+
+
+def test_patchiness_moves_growth_without_changing_how_much_grows() -> None:
+    fields = {}
+    for patchiness in (0.0, 1.0, 3.0):
+        field, gen = _patchy(patchiness)
+        grown = [field.regenerate(gen) for _ in range(60)]
+        fields[patchiness] = (field, grown)
+    even, as_given, gathered = (fields[p][0] for p in (0.0, 1.0, 3.0))
+    # No rocks here, so nothing is dropped: the counts depend on the growth rule alone.
+    assert fields[0.0][1][0] == fields[1.0][1][0] == fields[3.0][1][0]
+    assert abs(even.count - gathered.count) < 0.05 * even.count
+    # With no patchiness every cell is as likely as any other.
+    assert np.ptp(even._cell_prob) == 0.0
+    assert (
+        _share_on_best_ground(even)
+        < _share_on_best_ground(as_given)
+        < _share_on_best_ground(gathered)
+    )
+    # The most fertile ground takes a larger share of the weight the higher the power.
+    assert gathered._cell_prob.max() / gathered._cell_prob.min() == pytest.approx(
+        (as_given._cell_prob.max() / as_given._cell_prob.min()) ** 3
+    )
