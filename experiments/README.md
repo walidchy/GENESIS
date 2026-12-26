@@ -19,7 +19,7 @@ written up in `docs/research/`.
 | `preset`, `base` | The world every condition starts from. |
 | `conditions[].overrides` | What differs in a condition, as nested or dotted config keys. |
 | `seeds` | Shared by all conditions, so two conditions can be compared seed by seed. |
-| `ticks` | Length of each run. A run that goes extinct ends early and is recorded as such. |
+| `ticks` | Length of each run. A world whose population dies out is still simulated to the end, so its food and its events stay real; the tick of the extinction is recorded. |
 | `primary_outcome` | The outcome the question is about, chosen before looking at the runs. |
 
 ## What a result records about itself
