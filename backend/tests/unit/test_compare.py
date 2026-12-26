@@ -31,6 +31,28 @@ def test_two_conditions_use_welch_with_a_rank_based_check():
     json.dumps(report)  # everything must be serializable for the API
 
 
+def test_the_sentence_gives_the_interval_in_the_direction_it_speaks_of():
+    low, high = draw(1, 10.0), draw(2, 13.0)
+    for groups in ({"control": low, "drought": high}, {"drought": high, "control": low}):
+        report = compare_groups(groups, outcome="final population")
+        sentence = report["interpretation"]
+        found = re.search(
+            r"drought minus control is ([-0-9.]+) \(95% CI ([-0-9.]+) to ([-0-9.]+)\), "
+            r"Welch's t-test, p [<=] [0-9.]+, Hedges' g = ([-0-9.]+)",
+            sentence,
+        )
+        assert found is not None, sentence
+        estimate, lower, upper, effect = (float(part) for part in found.groups())
+        assert 0 < lower < estimate < upper, "higher minus lower, with its interval the same way"
+        assert effect > 0
+        primary = report["primary"]
+        ends = sorted((abs(primary["ci_low"]), abs(primary["ci_high"])))
+        # the sentence prints three significant digits
+        assert [lower, estimate, upper] == pytest.approx(
+            [ends[0], abs(primary["estimate"]), ends[1]], rel=5e-3
+        )
+
+
 def test_a_missing_difference_is_not_reported_as_equality():
     report = compare_groups({"a": draw(3, 5.0), "b": draw(4, 5.0)})
     assert not report["significant"]
