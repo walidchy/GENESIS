@@ -24,6 +24,8 @@ blob-report/
 
 # ── Runtime data (databases, snapshots, experiment output) ─
 data/
+# The per-run tables published with the research notes are not runtime data.
+!docs/research/data/
 *.db
 *.db-journal
 *.db-wal
