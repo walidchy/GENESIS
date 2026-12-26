@@ -50,3 +50,38 @@ def test_empty_population_frame_is_valid() -> None:
     payload = frame(engine)
     assert payload["organisms"]["x"] == []
     json.dumps(payload)
+
+
+def test_a_world_without_memory_says_nothing_about_it() -> None:
+    from app.simulation.frame import frame, world_summary
+
+    engine = _engine()
+    assert world_summary(engine)["memory"] is None
+    assert "memory" not in frame(engine)["organisms"]
+
+
+def test_a_world_with_memory_says_how_many_places_each_organism_holds() -> None:
+    import numpy as np
+
+    from app.organisms import memory
+    from app.simulation.frame import frame, world_summary
+
+    engine = Engine(get_preset("remembered-places").config)
+    engine.run(300)
+    pop = engine.population
+    assert world_summary(engine)["memory"] == {"slots": 4, "radius": 30.0, "share": 0.5}
+
+    held = np.array(frame(engine)["organisms"]["memory"])
+    has = memory.marked(pop.lineage, 0.5)
+    assert held.shape == (len(pop),)
+    assert has.any()  # both lines are still alive in this run
+    assert (~has).any()
+    # An organism of the line founded without memory is told apart from one that could
+    # remember and holds nothing yet.
+    assert (held[~has] == -1).all()
+    assert (held[has] >= 0).all()
+    assert held.max() <= 4
+    stored = pop.acquired["memory"][:, :, memory.KIND] != memory.EMPTY
+    assert (held[has] == stored[has].sum(axis=1)).all()
+    assert held[has].sum() > 0  # somebody has eaten by now
+    json.dumps(frame(engine))
