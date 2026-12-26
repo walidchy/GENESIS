@@ -33,6 +33,16 @@ _LEAN_HUNTING = {
     "handling_time": 100,
 }
 
+# The three learning worlds are one and the same world, so that they can be compared by eye,
+# and its food is thin on purpose. Where food is plentiful every kind of controller fills the
+# world and the size of the population only shows what a body costs to run; how well food is
+# found matters once there is little of it. In a trial of this world (three seeds, 3,000 ticks
+# each, engine 0.3.0) all three kinds stayed alive and well below the population cap.
+_THIN_WORLD = {
+    "world": {"width": 700, "height": 700, "obstacle_count": 4},
+    "resources": {"initial_food": 80, "max_food": 80, "regen_rate": 1.2},
+}
+
 _DEFS: tuple[Preset, ...] = (
     Preset(
         "living-planet",
@@ -181,8 +191,7 @@ _DEFS: tuple[Preset, ...] = (
         "Born knowing nothing, can organisms learn to feed themselves before they starve?",
         _config(
             name="Lifetime learning",
-            world={"width": 700, "height": 700, "obstacle_count": 4},
-            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            **_THIN_WORLD,
             organisms={"initial_population": 110, "max_population": 900, "controller": "qlearning"},
         ),
     ),
@@ -192,8 +201,7 @@ _DEFS: tuple[Preset, ...] = (
         "Can selection alone write working reflexes into a genome, with no learning at all?",
         _config(
             name="Inherited instinct",
-            world={"width": 700, "height": 700, "obstacle_count": 4},
-            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            **_THIN_WORLD,
             organisms={"initial_population": 110, "max_population": 900, "controller": "instinct"},
         ),
     ),
@@ -203,8 +211,7 @@ _DEFS: tuple[Preset, ...] = (
         "Do organisms that inherit instincts and also learn do better than with either alone?",
         _config(
             name="Instinct and learning",
-            world={"width": 700, "height": 700, "obstacle_count": 4},
-            resources={"initial_food": 320, "max_food": 650, "regen_rate": 2.4},
+            **_THIN_WORLD,
             organisms={"initial_population": 110, "max_population": 900, "controller": "hybrid"},
         ),
     ),
