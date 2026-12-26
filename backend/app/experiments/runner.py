@@ -34,9 +34,9 @@ from app.simulation.config import SimulationConfig
 from app.simulation.engine import Engine
 from app.version import ENGINE_VERSION
 
-SERIES = ("population", "hunters", "food", "mean_pairwise_distance", *KEY_TRAITS)
+SERIES = ("population", "hunters", "food", "mean_pairwise_distance", "marked_share", *KEY_TRAITS)
 # Quantities that describe organisms: they have no value when nobody is alive.
-OF_THE_LIVING = frozenset({"mean_pairwise_distance", *KEY_TRAITS})
+OF_THE_LIVING = frozenset({"mean_pairwise_distance", "marked_share", *KEY_TRAITS})
 # 2: a world is simulated to its last tick even after its population died out. Before, the run
 #    stopped there and the rest of its series was filled with zeros.
 RESULT_VERSION = 2

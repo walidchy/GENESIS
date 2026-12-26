@@ -165,6 +165,16 @@ OUTCOMES: dict[str, Outcome] = {
             "Mean pairwise genome distance in the last living sample.",
             lambda run: float(run["last_living"]["mean_pairwise_distance"]),
         ),
+        Outcome(
+            "marked_share",
+            "Share of the marked line",
+            "",
+            "Share of the last living sample that descends from the marked founders: the line "
+            "that has memory when organisms.memory.share is below 1. Two lines that do equally "
+            "well keep their starting shares, give or take chance. It is 1 in a world where "
+            "every founder is marked.",
+            lambda run: float(run["last_living"]["marked_share"]),
+        ),
         *(
             Outcome(
                 f"mean_{trait}",
