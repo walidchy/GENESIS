@@ -3,12 +3,22 @@
  * released when it closes. Everything the sentence says is read from the frames of that
  * session. It runs while somebody can see it and waits while nobody can.
  */
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonClass';
 import { PauseIcon, PlayIcon } from '../../components/ui/icons';
 import { useWatching } from '../../hooks/useWatching';
 import { cx } from '../../lib/cx';
+import { carrying } from '../world/carried';
 import { GONE, OFFLINE, type Simulation, useSimulation } from '../world/useSimulation';
 import { WorldView } from '../world/WorldView';
 
@@ -22,6 +32,11 @@ function prefersStillness(): boolean {
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+}
+
+/** A click that follows the link in this tab; with a modifier it opens another tab or window. */
+function staysHere(event: MouseEvent): boolean {
+  return event.button === 0 && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 }
 
 function Figure({ children }: { children: string }) {
@@ -62,6 +77,10 @@ function Account({ sim }: { sim: Simulation }) {
   );
 }
 
+/**
+ * `children` is the title. `actions` follow the link into the lab, which this component makes
+ * itself: while its world lives, the lab opens on that world, at the tick it has reached.
+ */
 export function LiveWorld({ children, actions }: { children: ReactNode; actions: ReactNode }) {
   const sim = useSimulation(PRESET, { history: false, ephemeral: true });
   const stage = useRef<HTMLElement>(null);
@@ -85,6 +104,7 @@ export function LiveWorld({ children, actions }: { children: ReactNode; actions:
   }, [gone]);
 
   const alive = status === 'running' || status === 'paused';
+  const worldId = alive ? (sim.summary?.id ?? null) : null;
   return (
     <section
       ref={stage}
@@ -130,6 +150,17 @@ export function LiveWorld({ children, actions }: { children: ReactNode; actions:
           <Account sim={sim} />
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-3">
+          <Link
+            to="/world"
+            state={worldId ? carrying({ id: worldId, preset: PRESET }) : undefined}
+            className={buttonClass('primary', 'lg')}
+            onClick={(event) => {
+              // The lab takes the world over, so leaving this page must not remove it.
+              if (worldId && staysHere(event)) sim.handOver();
+            }}
+          >
+            {worldId ? 'Open this world in the lab' : 'Open the lab'}
+          </Link>
           {actions}
           {alive && (
             <Button

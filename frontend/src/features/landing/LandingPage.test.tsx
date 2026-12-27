@@ -1,26 +1,39 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { engineSays, FRAME, MockSocket, sockets, stubBackend, WORLD } from '../../test/engine';
+import {
+  asked,
+  engineSays,
+  FRAME,
+  MockSocket,
+  sockets,
+  stubBackend,
+  WORLD,
+} from '../../test/engine';
 import { FINDINGS } from './findings';
 import { LandingPage } from './LandingPage';
 import { PHASES } from './phases';
 
-function renderPage() {
-  const router = createMemoryRouter([{ path: '/', element: <LandingPage /> }], {
-    initialEntries: ['/'],
-  });
-  return render(<RouterProvider router={router} />);
+/** Stands where another page would: says where the visitor arrived and what came along. */
+function Arrived() {
+  const { pathname, state } = useLocation();
+  return (
+    <p>
+      arrived at {pathname} with {JSON.stringify(state)}
+    </p>
+  );
 }
 
-/** What the page asked of the engine: "POST /sessions/abc123/control play", and so on. */
-function asked(): string[] {
-  const calls = vi.mocked(fetch).mock.calls as [string, RequestInit?][];
-  return calls.map(([url, init]) => {
-    const body = typeof init?.body === 'string' ? init.body : '';
-    return `${init?.method ?? 'GET'} ${url} ${body}`.trim();
-  });
+function renderPage() {
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <LandingPage /> },
+      { path: '*', element: <Arrived /> },
+    ],
+    { initialEntries: ['/'] },
+  );
+  return render(<RouterProvider router={router} />);
 }
 
 afterEach(() => {
@@ -112,6 +125,45 @@ describe('LandingPage', () => {
       'This world died out at tick 3,120, after 2,210 births.',
     );
     expect(screen.queryByRole('button', { name: /this world/ })).toBeNull();
+  });
+
+  it('hands its world to the lab, which opens on it', async () => {
+    stubBackend();
+    renderPage();
+    await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
+    engineSays({ type: 'world', data: WORLD });
+    engineSays({ type: 'frame', data: { ...FRAME, status: 'running' } });
+
+    const link = await screen.findByRole('link', { name: 'Open this world in the lab' });
+    expect(link).toHaveAttribute('href', '/world');
+    fireEvent.click(link);
+    expect(
+      await screen.findByText(
+        'arrived at /world with {"world":{"id":"abc123","preset":"living-planet"}}',
+      ),
+    ).toBeInTheDocument();
+    // The world goes with the visitor: the page they left does not remove it.
+    expect(asked().filter((call) => call.startsWith('DELETE'))).toEqual([]);
+  });
+
+  it('gives its world back when the visitor leaves by another way', async () => {
+    stubBackend();
+    renderPage();
+    await screen.findByRole('link', { name: 'Open this world in the lab' });
+    fireEvent.click(screen.getByRole('link', { name: 'Design an experiment' }));
+    expect(await screen.findByText('arrived at /experiments with null')).toBeInTheDocument();
+    await waitFor(() => expect(asked()).toContain('DELETE /api/v1/sessions/abc123'));
+  });
+
+  it('keeps its world when the link to the lab is opened in another tab', async () => {
+    stubBackend();
+    const { unmount } = renderPage();
+    const link = await screen.findByRole('link', { name: 'Open this world in the lab' });
+    // A control-click leaves this page where it is, still showing the world it owns.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link, { ctrlKey: true });
+    unmount();
+    await waitFor(() => expect(asked()).toContain('DELETE /api/v1/sessions/abc123'));
   });
 
   it('opens its world only to be watched, so that the server may drop it', async () => {

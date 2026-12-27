@@ -143,13 +143,33 @@ export function engineSays(message: object) {
   act(() => socket?.onmessage?.({ data: JSON.stringify(message) } as MessageEvent<string>));
 }
 
-/** A backend that answers every request the page makes, with one world and no history. */
-export function stubBackend() {
+/** What the page asked of the engine: "POST /sessions/abc123/control play", and so on. */
+export function asked(): string[] {
+  const calls = vi.mocked(fetch).mock.calls as [string, RequestInit?][];
+  return calls.map(([url, init]) => {
+    const body = typeof init?.body === 'string' ? init.body : '';
+    return `${init?.method ?? 'GET'} ${url} ${body}`.trim();
+  });
+}
+
+/**
+ * A backend that answers every request the page makes, with one world and no history.
+ * `missing` names the end of an address that it answers with "not found".
+ */
+export function stubBackend({ missing }: { missing?: string } = {}) {
   vi.stubGlobal('WebSocket', MockSocket);
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string) => {
       const url = String(input);
+      if (missing && url.endsWith(missing)) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ detail: 'session not found' }), {
+            status: 404,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
       const organism = /\/organisms\/(\d+)$/.exec(url);
       const body = (() => {
         if (organism) return reportOf(Number(organism[1]));

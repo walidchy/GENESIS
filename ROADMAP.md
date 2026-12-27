@@ -57,7 +57,8 @@ the running application. The evidence is in [`PROJECT_STATUS.md`](PROJECT_STATUS
 - [x] Live 3D world with orbit camera, follow mode, picking, frame interpolation, six
       colourings with legends, and adaptive quality
 - [x] Flat 2D map for a browser without graphics acceleration, or one that loses it
-- [x] A home page on a real run, started when the page opens and released when it closes
+- [x] A home page on a real run, started when the page opens and released when it closes;
+      the lab carries on with that run
 - [x] A stream paced by the page: a slow page is sent the latest frame, never a backlog
 - [x] One set of design tokens behind every screen, and a designed state for an engine that
       is not running

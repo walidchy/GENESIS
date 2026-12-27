@@ -93,6 +93,10 @@ module of the engine, analysis and experiment packages and fails if one imports 
   a browser reads its socket whether or not the page keeps up
   ([ADR-0014](../decisions/0014-a-page-asks-for-each-frame.md)). A session pauses when its
   last viewer leaves, and idle sessions are reclaimed.
+- **The home page's world** is a session opened only to be watched: the server drops it
+  thirty seconds after its last viewer left, so a closed tab leaves nothing behind. When
+  the visitor goes on to the lab, the lab asks the server to keep that session
+  (`POST /sessions/{id}/keep`) and carries on with it, where a new one would start at tick 0.
 - **Commands** (play, pause, step, speed, events) arrive over REST or the same WebSocket as
   validated data and are applied between batches of ticks.
 - **The past** of a live session is a `Timeline` of exact snapshots held in memory, at most 48

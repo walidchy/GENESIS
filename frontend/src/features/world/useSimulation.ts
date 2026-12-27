@@ -58,6 +58,8 @@ export interface Simulation {
   step: () => void;
   reset: () => void;
   setSpeed: (speed: number) => void;
+  /** Leave the open world to another page: this one no longer removes it when it closes. */
+  handOver: () => void;
 }
 
 function explain(cause: unknown, fallback: string): string {
@@ -78,11 +80,16 @@ export interface SimulationOptions {
    * nobody watches it, so a closed tab leaves nothing behind that could crowd out a lab.
    */
   ephemeral?: boolean;
+  /**
+   * A world another page was showing, to carry on with in place of a new one. If the engine
+   * no longer has it, a new world is opened as usual.
+   */
+  adopt?: string;
 }
 
 export function useSimulation(
   initialPreset = 'living-planet',
-  { history = true, ephemeral = false }: SimulationOptions = {},
+  { history = true, ephemeral = false, adopt }: SimulationOptions = {},
 ): Simulation {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [universes, setUniverses] = useState<SessionSummary[]>([]);
@@ -220,7 +227,9 @@ export function useSimulation(
       const token = (requestRef.current += 1);
       const created = await create();
       if (token !== requestRef.current) {
-        await api.deleteSession(created.id).catch(() => undefined);
+        // A world carried over from another page is asked for again by the request that
+        // replaced this one, so it is not this one's to remove.
+        if (created.id !== adopt) await api.deleteSession(created.id).catch(() => undefined);
         return;
       }
       const replaced = ownedRef.current;
@@ -230,7 +239,7 @@ export function useSimulation(
       activate(created);
       await Promise.all(replaced.map((id) => api.deleteSession(id).catch(() => undefined)));
     },
-    [activate],
+    [activate, adopt],
   );
 
   useEffect(() => {
@@ -241,7 +250,8 @@ export function useSimulation(
   }, []);
 
   useEffect(() => {
-    open(() => api.createSession({ preset: initialPreset, ephemeral })).catch((cause: unknown) =>
+    const fresh = () => api.createSession({ preset: initialPreset, ephemeral });
+    open(adopt ? () => api.keepSession(adopt).catch(fresh) : fresh).catch((cause: unknown) =>
       setError(explain(cause, OFFLINE)),
     );
     return () => {
@@ -250,7 +260,7 @@ export function useSimulation(
       ownedRef.current = [];
       for (const id of owned) void api.deleteSession(id).catch(() => undefined);
     };
-  }, [initialPreset, ephemeral, open]);
+  }, [initialPreset, ephemeral, adopt, open]);
 
   const merge = useCallback((next: SessionSummary) => {
     setUniverses((all) => all.map((u) => (u.id === next.id ? next : u)));
@@ -322,5 +332,8 @@ export function useSimulation(
     step: () => control({ action: 'step' }),
     reset: () => control({ action: 'reset' }),
     setSpeed: (speed) => control({ action: 'speed', speed }),
+    handOver: () => {
+      ownedRef.current = ownedRef.current.filter((id) => id !== activeId);
+    },
   };
 }

@@ -3,7 +3,7 @@
  * authoritative frames streamed from the backend; nothing here scripts behaviour.
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
 import { GenesisMark } from '../../components/brand/GenesisMark';
 import { NoticePage } from '../../components/layout/NoticePage';
@@ -16,6 +16,7 @@ import { usePolling } from '../../hooks/usePolling';
 import { useSize } from '../../hooks/useSize';
 import { cx } from '../../lib/cx';
 import { api } from '../../services/api';
+import { carriedWorld } from './carried';
 import { choose, neighbour, type Choice } from './choose';
 import { EVENT_TOOLS, type EventTool } from './events';
 import { EVENT_LABEL } from './notes';
@@ -61,7 +62,9 @@ const TOOL_BUTTON =
   'grid size-9 place-items-center rounded-md text-mist-200 transition hover:bg-abyss-600/80 hover:text-lumen-200 active:scale-[0.97]';
 
 export function SimulationPage() {
-  const sim = useSimulation();
+  // Coming from the home page, the lab carries on with the world that page was showing.
+  const carried = carriedWorld(useLocation().state);
+  const sim = useSimulation(carried?.preset, { adopt: carried?.id });
   const { live, summary, universes, presets, preset } = sim;
   const sessionId = summary?.id ?? null;
   const viewRef = useRef<WorldViewHandle>(null);

@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  asked,
   engineSays,
   FRAME,
   MockSocket,
@@ -24,9 +25,10 @@ async function openWorld() {
   await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
 }
 
-function renderPage() {
+/** `state` is what the router carries to the page, as a link from another page would. */
+function renderPage(state?: unknown) {
   const router = createMemoryRouter([{ path: '/', element: <SimulationPage /> }], {
-    initialEntries: ['/'],
+    initialEntries: [{ pathname: '/', state }],
   });
   return render(<RouterProvider router={router} />);
 }
@@ -52,6 +54,31 @@ describe('SimulationPage', () => {
       'href',
       '/',
     );
+  });
+
+  it('carries on with the world the home page hands it', async () => {
+    stubBackend();
+    renderPage({ world: { id: 'abc123', preset: 'living-planet' } });
+    await waitFor(() => expect(sockets[sockets.length - 1]?.url).toContain('/sessions/abc123/'));
+    expect(asked()).toContain('POST /api/v1/sessions/abc123/keep');
+    // No second world is started beside the one that came along.
+    expect(asked().filter((call) => call.startsWith('POST /api/v1/sessions {'))).toEqual([]);
+  });
+
+  it('opens a new world when the one it was handed is gone', async () => {
+    stubBackend({ missing: '/keep' });
+    renderPage({ world: { id: 'old999', preset: 'living-planet' } });
+    await waitFor(() => expect(sockets[sockets.length - 1]?.url).toContain('/sessions/abc123/'));
+    expect(asked()).toContain('POST /api/v1/sessions/old999/keep');
+    expect(asked()).toContain('POST /api/v1/sessions {"preset":"living-planet","ephemeral":false}');
+  });
+
+  it('opens a new world when what the router carries is not a world', async () => {
+    stubBackend();
+    renderPage({ world: 'abc123' });
+    await waitFor(() => expect(sockets[sockets.length - 1]?.onmessage).toBeTruthy());
+    expect(asked().filter((call) => call.endsWith('/keep'))).toEqual([]);
+    expect(asked()).toContain('POST /api/v1/sessions {"preset":"living-planet","ephemeral":false}');
   });
 
   it('loads a session and its preset question when online', async () => {

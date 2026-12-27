@@ -120,6 +120,8 @@ export const api = {
       headers: { 'Content-Type': 'application/octet-stream' },
     }),
   snapshotUrl: (id: string) => `${API_BASE}/sessions/${id}/snapshot`,
+  /** Make a world opened only to be watched an ordinary one, for the page that carries on with it. */
+  keepSession: (id: string) => request<SessionSummary>(`/sessions/${id}/keep`, { method: 'POST' }),
   deleteSession: (id: string) => request<void>(`/sessions/${id}`, { method: 'DELETE' }),
 };
 

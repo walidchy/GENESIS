@@ -34,36 +34,52 @@ test('the home page shows a world that is really running', async ({ page }) => {
   await expect.poll(tick, { timeout: 60_000 }).toBeGreaterThan(paused);
 });
 
-test('the home page leads into the lab and to the experiments, and gives its world back', async ({
+test('the lab opens on the world of the home page, and the world is given back on leaving', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('status')).toContainText(
     'engine online',
   );
-  await expect(page.getByText(/organisms are alive/)).toBeVisible({ timeout: 60_000 });
+  const account = page.getByText(/organisms are alive/);
+  await expect(account).toBeVisible({ timeout: 60_000 });
+  const homeTick = async () =>
+    Number(/tick ([\d,]+)/.exec(await account.innerText())?.[1]?.replaceAll(',', ''));
+  await expect.poll(homeTick, { timeout: 60_000 }).toBeGreaterThan(5);
+  const seen = await homeTick();
 
   // The world of the home page is the newest session on the server.
   const sessions = async () =>
     ((await (await page.request.get('/api/v1/sessions')).json()) as { id: string }[]).map(
       (session) => session.id,
     );
-  const home = (await sessions()).at(-1);
+  const before = await sessions();
+  const home = before.at(-1);
   expect(home).toBeDefined();
 
-  await page.getByRole('link', { name: 'Open the lab' }).click();
+  await page.getByRole('link', { name: 'Open this world in the lab' }).click();
   await expect(page).toHaveURL(/\/world$/);
-  await expect(page.getByRole('combobox', { name: 'World' })).toBeVisible();
-  // Leaving the home page gives its world back, and the lab opens one of its own.
-  await expect.poll(sessions).not.toContain(home);
+  const lab = new Lab(page);
+  await expect(lab.world).toBeVisible();
+  // The lab shows that same world, at least as far on as the home page showed it.
+  await expect.poll(() => lab.session()).toBe(home);
+  await expect.poll(() => lab.tick()).toBeGreaterThanOrEqual(seen);
+  // And it started no second world beside it.
+  expect(await sessions()).toEqual(before);
 
+  // Leaving the lab gives the world back, as it does for a world the lab opened itself.
   await page.getByRole('link', { name: 'Experiments' }).click();
   await expect(page).toHaveURL(/\/experiments$/);
   await expect(page.getByRole('heading', { name: 'Ask the world a question' })).toBeVisible();
+  await expect.poll(sessions).not.toContain(home);
 
+  // Leaving the home page by another way gives its world back at once.
   await page.getByRole('link', { name: 'GENESIS home' }).click();
+  await expect(page.getByText(/organisms are alive/)).toBeVisible({ timeout: 60_000 });
+  const second = (await sessions()).at(-1);
   await page.getByRole('link', { name: 'Design an experiment' }).click();
   await expect(page).toHaveURL(/\/experiments$/);
+  await expect.poll(sessions).not.toContain(second);
 });
 
 test('an address the app does not know still answers with the app', async ({ page }) => {

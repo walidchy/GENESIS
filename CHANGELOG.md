@@ -37,7 +37,8 @@ Engine version 0.3.0.
 **The laboratory in the browser**
 
 - A home page that opens on a real world, started when the page opens and released when it
-  closes, above what the experiments measured and the fourteen phases of a tick.
+  closes, above what the experiments measured and the fourteen phases of a tick. The lab
+  opens on that same world, at the tick it has reached and with its history since tick 0.
 - A live 3D view of the world (Three.js), set in a sea under a sky that follows the world's
   day, with an orbit camera, follow mode, picking, six ways to colour the organisms and
   adaptive quality, and a flat 2D map with the same colours, selection and event placement

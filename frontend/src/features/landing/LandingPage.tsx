@@ -47,14 +47,9 @@ export function LandingPage() {
       <main id="content">
         <LiveWorld
           actions={
-            <>
-              <Link to="/world" className={buttonClass('primary', 'lg')}>
-                Open the lab
-              </Link>
-              <Link to="/experiments" className={buttonClass('secondary', 'lg')}>
-                Design an experiment
-              </Link>
-            </>
+            <Link to="/experiments" className={buttonClass('secondary', 'lg')}>
+              Design an experiment
+            </Link>
           }
         >
           <h1
