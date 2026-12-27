@@ -205,7 +205,7 @@ worlds at 200 to 730 ticks per second there; the conditions of that measurement 
 
 More: [architecture](docs/architecture/README.md) · [algorithms](docs/algorithms/README.md) ·
 [decisions](docs/decisions/README.md) · [roadmap](ROADMAP.md) · [status](PROJECT_STATUS.md) ·
-[changelog](CHANGELOG.md).
+[changelog](CHANGELOG.md) · [contributing](CONTRIBUTING.md).
 
 ## Tests
 
