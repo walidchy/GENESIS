@@ -67,7 +67,7 @@ export function SurvivalChart({
                 x={PAD.left - 6}
                 y={y(share) + 3}
                 textAnchor="end"
-                className="fill-mist-400 text-[10px]"
+                className="fill-mist-400 text-2xs"
               >
                 {Math.round(share * 100)}%
               </text>
@@ -81,7 +81,7 @@ export function SurvivalChart({
                 x={x(tick)}
                 y={height - 6}
                 textAnchor="middle"
-                className="fill-mist-400 text-[10px]"
+                className="fill-mist-400 text-2xs"
               >
                 {tick.toLocaleString('en')}
               </text>
@@ -118,17 +118,17 @@ export function SurvivalChart({
         </svg>
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-1 z-10 rounded-md border border-abyss-500 bg-abyss-900/95 px-2.5 py-1.5 text-xs shadow-lg"
+            className="tooltip top-1"
             style={
               x(hover) > width / 2 ? { right: width - x(hover) + 10 } : { left: x(hover) + 10 }
             }
           >
-            <p className="data mb-1 text-mist-300">tick {Math.round(hover).toLocaleString('en')}</p>
+            <p className="mb-1 text-mist-300">tick {Math.round(hover).toLocaleString('en')}</p>
             {series.map((s) => (
               <p key={s.label} className="flex items-center gap-1.5 text-mist-100">
                 <span className="h-2 w-2 rounded-sm" style={{ background: s.color }} />
                 {s.label}
-                <span className="data ml-auto pl-3">
+                <span className="ml-auto pl-3">
                   {Math.round(survivalAt(s.curve, hover) * 100)}% alive
                 </span>
               </p>

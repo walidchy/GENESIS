@@ -88,7 +88,7 @@ export function MemoryView({
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         role="img"
         aria-label={`Map of the ${used} ${used === 1 ? 'place' : 'places'} it remembers, seen from above with the organism at the centre`}
-        className="mx-auto mt-2 block aspect-square w-full max-w-[220px] rounded-lg border border-abyss-600/70 bg-abyss-900/70"
+        className="mx-auto mt-2 block aspect-square w-full max-w-[220px] rounded-md border border-abyss-600/70 bg-abyss-900/70"
       >
         <circle
           cx={centre}
@@ -135,7 +135,7 @@ export function MemoryView({
           strokeWidth={1}
         />
       </svg>
-      <ul className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-[0.68rem] text-mist-300">
+      <ul className="mt-2 flex flex-wrap justify-center gap-x-3 gap-y-1 text-2xs text-mist-300">
         <li className="flex items-center gap-1">
           <svg width="10" height="10" aria-hidden>
             <Sign kind="food" x={5} y={5} size={4} />
@@ -177,7 +177,7 @@ export function MemoryView({
             onPointerEnter={() => setActive(place.slot)}
             onPointerLeave={() => setActive(null)}
             className={cx(
-              'grid grid-cols-[0.9rem_1fr_4.4rem] items-center gap-2 rounded px-1.5 py-1 text-xs',
+              'grid grid-cols-[0.9rem_1fr_4.4rem] items-center gap-2 rounded-md px-1.5 py-1 text-xs',
               active === place.slot && 'bg-abyss-600/60',
             )}
           >
@@ -186,7 +186,7 @@ export function MemoryView({
             </svg>
             <div className="min-w-0">
               <p className="text-mist-100">{WHAT[place.kind]}</p>
-              <p className="text-[0.68rem] text-mist-400">
+              <p className="text-2xs text-mist-400">
                 {Math.round(place.distance).toLocaleString('en-US')} u away, {age(place.age)}
               </p>
             </div>
@@ -200,7 +200,7 @@ export function MemoryView({
                   }}
                 />
               </div>
-              <p className="data mt-0.5 text-right text-[0.68rem] text-mist-200">
+              <p className="mt-0.5 text-right text-2xs text-mist-200">
                 {place.strength.toFixed(2)}
               </p>
             </div>

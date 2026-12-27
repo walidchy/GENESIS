@@ -64,41 +64,38 @@
   --color-alarm-400: #ff7a90;
   --color-alarm-500: #ff4d6d;
 
-  --shadow-glow: 0 0 24px -4px rgb(79 233 216 / 0.45);
-  --shadow-panel: 0 12px 40px -12px rgb(0 0 0 / 0.6);
+  /* The smallest text there is: a tick label on a chart, a note under a figure. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  /* Only inside a dense diagram, where a label has a cell of the drawing to fit in. */
+  --text-3xs: 0.625rem;
+  --text-3xs--line-height: 0.875rem;
 
-  --animate-breathe: breathe 4.5s ease-in-out infinite;
-  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
-  --animate-arrive: arrive 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  /*
+   * Motion answers an action and is over quickly. One curve, which starts fast, for every
+   * transition; the only thing that moves by itself is the world arriving on the home page.
+   */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-out);
+  --animate-arrive: arrive 900ms var(--ease-out) both;
 
   @keyframes arrive {
     from {
       opacity: 0;
     }
   }
-
-  @keyframes breathe {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: scale(1);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1.04);
-    }
-  }
-
-  @keyframes pulse-dot {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 currentColor;
-    }
-    50% {
-      box-shadow: 0 0 0 4px transparent;
-    }
-  }
 }
+
+/*
+ * Shape. A surface that holds content is rounded-xl, a control is rounded-md, a pill or a dot
+ * is rounded-full and a colour swatch is rounded-sm. Surfaces are told apart by a hairline
+ * border and never by a shadow.
+ *
+ * Type. Fraunces for the name of a page or of a thing, IBM Plex Sans for everything else,
+ * figures included (tabular, so columns line up), and IBM Plex Mono only for a key to press
+ * and for text that is copied character for character, such as a state hash.
+ */
 
 @layer base {
   :root {
@@ -114,6 +111,14 @@
   body {
     @apply bg-abyss-900 text-mist-100 font-sans antialiased;
     font-feature-settings: 'ss01', 'tnum';
+    caret-color: var(--color-lumen-400);
+    accent-color: var(--color-lumen-400);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
   ::selection {
@@ -141,16 +146,26 @@
 }
 
 @layer components {
-  /* Glass-like research panel used across the workspace. */
+  /*
+   * An instrument over the world. Nearly opaque instead of blurred: blurring what is behind a
+   * panel would have the browser redo it on every frame the world draws.
+   */
   .panel {
-    @apply rounded-xl border border-abyss-600/70 bg-abyss-850/85 shadow-[var(--shadow-panel)] backdrop-blur-md;
+    @apply rounded-xl border border-abyss-600 bg-abyss-850/95;
   }
 
-  .eyebrow {
-    @apply font-mono text-[0.68rem] tracking-[0.22em] text-mist-400 uppercase;
+  /* The heading of a group inside a panel or a form. */
+  .section-title {
+    @apply text-sm font-semibold text-mist-100;
   }
 
-  .data {
-    @apply font-mono tabular-nums;
+  /* The name of a figure, a column or a field that is only read. */
+  .label {
+    @apply text-xs text-mist-400;
+  }
+
+  /* What a chart says about the point under the pointer. */
+  .tooltip {
+    @apply pointer-events-none absolute z-10 rounded-md border border-abyss-500 bg-abyss-900 px-2.5 py-1.5 text-xs text-mist-100;
   }
 }

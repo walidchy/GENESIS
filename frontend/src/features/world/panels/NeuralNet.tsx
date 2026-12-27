@@ -84,7 +84,7 @@ export function NeuralNet({ network }: { network: NetworkReport }) {
           x={LABEL - 4}
           y={y(0, i) + 3}
           textAnchor="end"
-          className="fill-mist-300 font-mono text-[8.5px]"
+          className="fill-mist-300 text-3xs"
         >
           {senseLabel(name)}
         </text>
@@ -94,7 +94,7 @@ export function NeuralNet({ network }: { network: NetworkReport }) {
           key={name}
           x={x(activations.length - 1) + 10}
           y={y(activations.length - 1, i) + 3}
-          className="fill-mist-100 font-mono text-[9px]"
+          className="fill-mist-100 text-3xs"
         >
           {name}
         </text>

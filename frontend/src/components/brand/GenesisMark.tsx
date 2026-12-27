@@ -7,12 +7,10 @@ import { useId } from 'react';
 export function GenesisMark({
   size = 32,
   title = 'GENESIS',
-  animated = false,
   className,
 }: {
   size?: number;
   title?: string;
-  animated?: boolean;
   className?: string;
 }) {
   const id = useId().replace(/:/g, '');
@@ -32,14 +30,7 @@ export function GenesisMark({
           <stop offset="1" stopColor="#4fe9d8" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <circle
-        cx="32"
-        cy="32"
-        r="11"
-        fill={`url(#core-${id})`}
-        opacity="0.5"
-        className={animated ? 'origin-center animate-breathe' : undefined}
-      />
+      <circle cx="32" cy="32" r="11" fill={`url(#core-${id})`} opacity="0.5" />
       <path
         d="M48.85 17.86 A22 22 0 1 0 53.79 35.06"
         fill="none"

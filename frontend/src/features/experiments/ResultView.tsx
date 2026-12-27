@@ -86,7 +86,7 @@ export function ResultView({
   const anyExtinct = report?.survival.table.some((row) => (row[1] ?? 0) > 0) ?? false;
 
   return (
-    <article className="mx-auto max-w-5xl space-y-8 p-5 sm:p-8">
+    <article className="space-y-8 px-5 py-8 sm:px-8">
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="font-display text-2xl text-mist-50">{detail.name}</h2>
@@ -99,7 +99,7 @@ export function ResultView({
             {spec.hypothesis}
           </p>
         )}
-        <p className="data text-xs text-mist-400">
+        <p className="text-xs text-mist-400">
           {spec.conditions.length} conditions × {spec.seeds.length} seeds ×{' '}
           {spec.ticks.toLocaleString('en')} ticks
           {spec.preset ? `, starting from ${spec.preset}` : ''}
@@ -125,8 +125,8 @@ export function ResultView({
             className="h-1.5 overflow-hidden rounded-full bg-abyss-600"
           >
             <div
-              className="h-full rounded-full bg-lumen-400 transition-[width] duration-500"
-              style={{ width: `${share * 100}%` }}
+              className="h-full origin-left bg-lumen-400 transition-transform duration-300"
+              style={{ transform: `scaleX(${share})` }}
             />
           </div>
           <p className="text-xs text-mist-400">
@@ -217,7 +217,7 @@ export function ResultView({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[34rem] text-left text-sm">
-                <thead className="eyebrow">
+                <thead className="label">
                   <tr>
                     {['Condition', 'Runs', 'Mean', '95% CI', 'SD', 'Median', 'Extinct'].map((h) => (
                       <th key={h} className="px-2 py-2 font-normal">
@@ -226,7 +226,7 @@ export function ResultView({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="data text-mist-100">
+                <tbody className="text-mist-100">
                   {result.conditions.map((condition) => {
                     const s = condition.outcomes[outcomeKey];
                     if (!s) return null;
@@ -253,7 +253,7 @@ export function ResultView({
 
           {comparison && report && (
             <section className="panel space-y-5 p-5">
-              <h3 className="eyebrow">What the runs show</h3>
+              <h3 className="section-title">What the runs show</h3>
               <p className="text-base leading-relaxed text-mist-50">{comparison.interpretation}</p>
               {comparison.cautions.length > 0 && (
                 <ul className="space-y-1.5 border-l-2 border-ember-500/70 pl-3 text-sm text-ember-300">
@@ -270,7 +270,7 @@ export function ResultView({
                 <dt className="text-mist-400">Decision at α = {comparison.alpha}</dt>
                 <dd className="text-mist-100">{comparison.decision}</dd>
                 <dt className="text-mist-400">Test</dt>
-                <dd className="data text-xs leading-relaxed text-mist-100">
+                <dd className="text-xs leading-relaxed text-mist-100">
                   {testLine(comparison.primary)}
                   {comparison.primary.estimate !== null && comparison.primary.ci_low !== null && (
                     <>
@@ -284,7 +284,7 @@ export function ResultView({
                 {comparison.check && (
                   <>
                     <dt className="text-mist-400">Rank-based check</dt>
-                    <dd className="data text-xs text-mist-100">{testLine(comparison.check)}</dd>
+                    <dd className="text-xs text-mist-100">{testLine(comparison.check)}</dd>
                   </>
                 )}
                 {!anyExtinct && (
@@ -312,7 +312,7 @@ export function ResultView({
                     Every pair, Welch&apos;s t-test with Holm&apos;s correction
                   </h4>
                   <table className="w-full min-w-[30rem] text-left text-sm">
-                    <thead className="eyebrow">
+                    <thead className="label">
                       <tr>
                         {['Pair', 'Difference', '95% CI', "Hedges' g", 'Adjusted p'].map((h) => (
                           <th key={h} className="px-2 py-1.5 font-normal">
@@ -321,7 +321,7 @@ export function ResultView({
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="data text-mist-100">
+                    <tbody className="text-mist-100">
                       {comparison.pairwise.map((pair) => (
                         <tr key={`${pair.a}-${pair.b}`} className="border-t border-abyss-600/60">
                           <td className="px-2 py-1.5 font-sans">
@@ -348,7 +348,7 @@ export function ResultView({
           {report && anyExtinct && (
             <section className="panel space-y-4 p-5">
               <div>
-                <h3 className="eyebrow">Survival of the runs</h3>
+                <h3 className="section-title">Survival of the runs</h3>
                 <p className="mt-2 text-sm text-mist-100">{report.survival.interpretation}</p>
               </div>
               <SurvivalChart
@@ -375,15 +375,15 @@ export function ResultView({
                       return (
                         <tr key={label} className="border-t border-abyss-600/60">
                           <td className="py-1.5 pr-4 text-mist-100">{label}</td>
-                          <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          <td className="py-1.5 pr-4 text-right text-mist-100">
                             {curve.observed} of {curve.n}
                           </td>
-                          <td className="data py-1.5 pr-4 text-right text-mist-100">
+                          <td className="py-1.5 pr-4 text-right text-mist-100">
                             {curve.median === null
                               ? 'over half survived'
                               : formatValue(curve.median)}
                           </td>
-                          <td className="data py-1.5 text-right text-mist-100">
+                          <td className="py-1.5 text-right text-mist-100">
                             {formatValue(curve.restricted_mean)}
                           </td>
                         </tr>
@@ -402,7 +402,9 @@ export function ResultView({
           {report?.dynamics && (
             <section className="panel space-y-4 p-5">
               <div>
-                <h3 className="eyebrow">Hunters and grazers against the Lotka–Volterra model</h3>
+                <h3 className="section-title">
+                  Hunters and grazers against the Lotka–Volterra model
+                </h3>
                 <p className="mt-2 text-sm text-mist-100">{report.dynamics.interpretation}</p>
               </div>
               <div className="overflow-x-auto">
@@ -423,25 +425,21 @@ export function ResultView({
                     {report.dynamics.conditions.map((c) => (
                       <tr key={c.label} className="border-t border-abyss-600/60">
                         <td className="py-1.5 pr-4 text-mist-100">{c.label}</td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                        <td className="py-1.5 pr-4 text-right text-mist-100">
                           {c.coexisted} of {c.runs}
                         </td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
-                          {c.grazers_lost}
-                        </td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
-                          {c.hunters_lost}
-                        </td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                        <td className="py-1.5 pr-4 text-right text-mist-100">{c.grazers_lost}</td>
+                        <td className="py-1.5 pr-4 text-right text-mist-100">{c.hunters_lost}</td>
+                        <td className="py-1.5 pr-4 text-right text-mist-100">
                           {c.consistent} of {c.fitted}
                         </td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                        <td className="py-1.5 pr-4 text-right text-mist-100">
                           {c.median_r2_grazers === null ? '–' : formatValue(c.median_r2_grazers)}
                         </td>
-                        <td className="data py-1.5 pr-4 text-right text-mist-100">
+                        <td className="py-1.5 pr-4 text-right text-mist-100">
                           {c.median_r2_hunters === null ? '–' : formatValue(c.median_r2_hunters)}
                         </td>
-                        <td className="data py-1.5 text-right text-mist-100">{c.cycles}</td>
+                        <td className="py-1.5 text-right text-mist-100">{c.cycles}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -457,7 +455,7 @@ export function ResultView({
 
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-3">
-              <h3 className="eyebrow">Over time</h3>
+              <h3 className="section-title">Over time</h3>
               <select
                 aria-label="Quantity over time"
                 className={SELECT}
@@ -488,7 +486,7 @@ export function ResultView({
           </section>
 
           <footer className="space-y-3 border-t border-abyss-600/60 pt-5">
-            <p className="data text-xs leading-relaxed text-mist-400">
+            <p className="text-xs leading-relaxed text-mist-400">
               engine {result.provenance.engine_version}
               {result.provenance.git_commit
                 ? `, commit ${result.provenance.git_commit.slice(0, 7)}`

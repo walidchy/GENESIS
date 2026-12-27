@@ -85,20 +85,20 @@ export function TimeChart({
                 x={PAD.left - 6}
                 y={sy(top * share) + 3}
                 textAnchor="end"
-                className="fill-mist-400 font-mono text-[9px]"
+                className="fill-mist-400 text-2xs"
               >
                 {formatNumber(top * share)}
               </text>
             </g>
           ))}
-          <text x={PAD.left} y={height - 4} className="fill-mist-400 font-mono text-[9px]">
+          <text x={PAD.left} y={height - 4} className="fill-mist-400 text-2xs">
             {formatNumber(from)}
           </text>
           <text
             x={width - PAD.right}
             y={height - 4}
             textAnchor="end"
-            className="fill-mist-400 font-mono text-[9px]"
+            className="fill-mist-400 text-2xs"
           >
             tick {formatNumber(last)}
           </text>
@@ -164,22 +164,22 @@ export function TimeChart({
       )}
       {hover !== null && width > 0 && (
         <div
-          className="panel pointer-events-none absolute z-20 w-max max-w-64 px-2.5 py-1.5 text-xs"
+          className="tooltip z-20 w-max max-w-64"
           style={{
             bottom: height - PAD.top - 6,
             left: Math.min(Math.max(0, sx(hover) - 70), Math.max(0, width - 170)),
           }}
         >
-          <p className="data text-mist-400">tick {formatNumber(hover)}</p>
+          <p className="text-mist-400">tick {formatNumber(hover)}</p>
           {series.map((s) => (
             <p key={s.key} className="flex items-center gap-2 text-mist-100">
               <span
                 aria-hidden
-                className="h-0.5 w-3 shrink-0 rounded"
+                className="h-0.5 w-3 shrink-0 rounded-full"
                 style={{ background: s.color, opacity: s.reference ? 0.65 : 1 }}
               />
               <span className="text-mist-300">{s.label}</span>
-              <span className="data ml-auto pl-3">
+              <span className="ml-auto pl-3">
                 {formatNumber(s.values[nearestIndex(s.ticks, hover)] ?? 0)}
               </span>
             </p>

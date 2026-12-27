@@ -8,7 +8,7 @@ import { type Finding, FINDINGS, shown } from './findings';
 import { LiveWorld } from './LiveWorld';
 import { PHASES } from './phases';
 
-const H2 = 'font-display text-3xl leading-tight font-light text-mist-50 md:text-[2.5rem]';
+const H2 = 'font-display text-3xl leading-tight font-light text-mist-50 md:text-4xl';
 const LEDE = 'mt-5 max-w-2xl text-base leading-relaxed text-mist-300 md:text-lg';
 const SECTION = 'mx-auto max-w-6xl px-5 py-20 sm:px-6 md:py-28';
 

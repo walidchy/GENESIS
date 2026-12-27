@@ -97,7 +97,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
               aria-pressed={atBirth === birth}
               onClick={() => setAtBirth(birth)}
               className={cx(
-                'rounded border px-2 py-0.5 text-[0.7rem]',
+                'rounded-md border px-2 py-0.5 text-2xs transition-colors',
                 atBirth === birth
                   ? 'border-lumen-500/60 bg-lumen-500/10 text-lumen-200'
                   : 'border-abyss-500 text-mist-300 hover:border-abyss-400',
@@ -111,7 +111,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
 
       <div className="mt-3">
         <div className="flex min-h-6 items-center justify-between gap-2">
-          <span className="eyebrow">
+          <span className="section-title">
             {pointed === null ? 'Its situation now' : 'Situation under the pointer'}
           </span>
           {own && learning.explored && <Badge tone="ember">random try</Badge>}
@@ -140,7 +140,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
                   </svg>
                   {name}
                   {taken && (
-                    <span className="rounded bg-abyss-600 px-1 text-[0.6rem] text-mist-100">
+                    <span className="rounded-sm bg-abyss-600 px-1 text-2xs text-mist-100">
                       taken
                     </span>
                   )}
@@ -156,7 +156,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
                     }}
                   />
                 </div>
-                <span className="data text-right text-mist-100">{signed(value, 4)}</span>
+                <span className="text-right text-mist-100">{signed(value, 4)}</span>
               </div>
             );
           })}
@@ -174,11 +174,11 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-md border border-abyss-600/70 px-2 py-1.5">
             <dt className="text-mist-400">Reward of its last tick</dt>
-            <dd className="data text-sm text-mist-50">{signed(learning.reward, 4)}</dd>
+            <dd className="text-sm text-mist-50">{signed(learning.reward, 4)}</dd>
           </div>
           <div className="rounded-md border border-abyss-600/70 px-2 py-1.5">
             <dt className="text-mist-400">Situations it has learned in</dt>
-            <dd className="data text-sm text-mist-50">
+            <dd className="text-sm text-mist-50">
               {learning.changed} of {learning.table.length}
             </dd>
           </div>
@@ -186,7 +186,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
       )}
 
       <div className="mt-4">
-        <span className="eyebrow">Its preference in each situation</span>
+        <span className="section-title">Its preference in each situation</span>
         <svg
           viewBox={`0 0 ${WIDTH} ${BLOCK * learning.energy.length}`}
           className="mt-1 w-full"
@@ -198,7 +198,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
             const top = energy * BLOCK;
             return (
               <g key={energyName}>
-                <text x={0} y={top + 11} className="fill-mist-200 font-sans text-[9.5px]">
+                <text x={0} y={top + 11} className="fill-mist-200 text-3xs">
                   When {energyName}
                 </text>
                 {learning.other.map((name, other) => (
@@ -207,7 +207,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
                     x={LABEL + (other + 0.5) * CELL_W}
                     y={top + HEAD - 6}
                     textAnchor="middle"
-                    className="fill-mist-400 font-mono text-[8px]"
+                    className="fill-mist-400 text-3xs"
                   >
                     {short(name)}
                   </text>
@@ -220,7 +220,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
                         x={LABEL - 6}
                         y={y + CELL_H / 2 + 3}
                         textAnchor="end"
-                        className="fill-mist-300 font-mono text-[8px]"
+                        className="fill-mist-300 text-3xs"
                       >
                         {foodName}
                       </text>
@@ -303,7 +303,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
           })}
         </svg>
 
-        <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[0.7rem] text-mist-300">
+        <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-mist-300">
           {learning.actions.map((name, action) => (
             <li key={name} className="flex items-center gap-1">
               <svg viewBox="-6 -6 12 12" className="size-3" aria-hidden>
@@ -313,7 +313,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
             </li>
           ))}
         </ul>
-        <p className="mt-1.5 text-[0.7rem] leading-relaxed text-mist-400">
+        <p className="mt-1.5 text-2xs leading-relaxed text-mist-400">
           Columns are the other organism it must mind. A stronger tint is a clearer preference; an
           empty cell means no action stands above the others. The outlined cell is its situation
           now.
@@ -327,7 +327,7 @@ export function ValueTable({ learning }: { learning: LearningReport }) {
         <summary className="cursor-pointer text-mist-300 hover:text-mist-100">
           All values as numbers
         </summary>
-        <table className="data mt-2 w-full table-fixed text-[0.65rem]">
+        <table className="mt-2 w-full table-fixed text-2xs">
           <thead>
             <tr className="text-mist-400">
               {learning.actions.map((name) => (

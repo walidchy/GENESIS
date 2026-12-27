@@ -17,7 +17,7 @@ import {
 } from './design';
 
 const FIELD =
-  'w-full rounded-md border border-abyss-500 bg-abyss-800 px-2.5 text-sm text-mist-50 placeholder:text-mist-500 focus:border-lumen-500 focus:outline-none';
+  'w-full rounded-md border border-abyss-500 bg-abyss-800 px-2.5 text-sm text-mist-50 placeholder:text-mist-400 hover:border-abyss-400';
 const LABEL = 'mb-1 block text-xs font-medium text-mist-200';
 
 function starterLevels(parameter: Parameter): string[] {
@@ -97,10 +97,9 @@ export function Designer({
   };
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-3xl space-y-8 p-5 sm:p-8" noValidate>
+    <form onSubmit={submit} className="max-w-3xl space-y-8 px-5 py-8 sm:px-8" noValidate>
       <header>
-        <p className="eyebrow">New experiment</p>
-        <h2 className="mt-1 font-display text-2xl text-mist-50">Ask the world a question</h2>
+        <h2 className="font-display text-2xl text-mist-50">Ask the world a question</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-mist-300">
           Change one thing, keep everything else equal, and repeat each condition with several
           seeds. Every run is an independent world; the comparison counts runs, never ticks.
@@ -152,7 +151,7 @@ export function Designer({
       </section>
 
       <section className="space-y-4">
-        <h3 className="eyebrow">What changes between conditions</h3>
+        <h3 className="section-title">What changes between conditions</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={LABEL} htmlFor="x-preset">
@@ -201,7 +200,7 @@ export function Designer({
         {parameter && (
           <p className="text-xs leading-relaxed text-mist-300">
             {parameter.description}{' '}
-            <span className="data text-mist-400">
+            <span className="text-mist-400">
               In this world: {String(parameter.value)}
               {parameter.minimum !== null && parameter.maximum !== null
                 ? `, allowed ${parameter.minimum} to ${parameter.maximum}`
@@ -242,7 +241,7 @@ export function Designer({
                       <input
                         aria-label={`Condition ${i + 1}`}
                         aria-invalid={Boolean(problem)}
-                        className={`${FIELD} data h-9`}
+                        className={`${FIELD} h-9`}
                         inputMode="decimal"
                         value={level}
                         onChange={(event) => change(event.target.value)}
@@ -259,7 +258,7 @@ export function Designer({
                       </button>
                     )}
                   </div>
-                  {problem && <p className="mt-1 pl-4 text-[0.7rem] text-alarm-400">{problem}</p>}
+                  {problem && <p className="mt-1 pl-4 text-2xs text-alarm-400">{problem}</p>}
                 </div>
               );
             })}
@@ -277,7 +276,7 @@ export function Designer({
       </section>
 
       <section className="space-y-4">
-        <h3 className="eyebrow">How it is measured</h3>
+        <h3 className="section-title">How it is measured</h3>
         <div className="grid gap-4 sm:grid-cols-3">
           {(
             [
@@ -293,7 +292,7 @@ export function Designer({
               <input
                 id={`x-${key}`}
                 type="number"
-                className={`${FIELD} data h-10`}
+                className={`${FIELD} h-10`}
                 value={Number.isFinite(draft[key]) ? draft[key] : ''}
                 onChange={(event) => set({ [key]: event.target.valueAsNumber })}
               />
@@ -348,7 +347,7 @@ export function Designer({
       </section>
 
       <footer className="space-y-3 border-t border-abyss-600/60 pt-5">
-        <p className="data text-xs text-mist-300">
+        <p className="text-xs text-mist-300">
           {draft.levels.length} conditions × {draft.replicates || 0} seeds = {check.runs || 0} runs,{' '}
           {(check.totalTicks || 0).toLocaleString('en')} ticks in total
         </p>

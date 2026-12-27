@@ -44,9 +44,9 @@ export function SpeciesPanel({
       <p className="text-xs leading-relaxed text-mist-300">
         {tree ? (
           <>
-            <span className="data text-mist-50">{tree.living}</span> living of{' '}
-            <span className="data text-mist-50">{tree.total}</span> that ever formed. A simulated
-            species is a cluster of similar genomes, not a biological species.
+            <span className="text-mist-50">{tree.living}</span> living of{' '}
+            <span className="text-mist-50">{tree.total}</span> that ever formed. A simulated species
+            is a cluster of similar genomes, not a biological species.
           </>
         ) : (
           'Reading the tree…'
@@ -97,9 +97,9 @@ export function SpeciesPanel({
                     />
                   )}
                   <path d={ribbon(row, sx, most, now)} fill={color} />
-                  <text x={nameX} y={row.lane * ROW + 11} className="fill-mist-200 text-[10px]">
+                  <text x={nameX} y={row.lane * ROW + 11} className="fill-mist-200 text-2xs">
                     <tspan className="italic">{node.name}</tspan>
-                    <tspan className="fill-mist-400 font-mono text-[9px]" dx={6}>
+                    <tspan className="fill-mist-400" dx={6}>
                       {node.extinct === null ? node.population : 'extinct'}
                     </tspan>
                   </text>

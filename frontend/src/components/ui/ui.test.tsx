@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { cx } from '../../lib/cx';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { Panel, Stat } from './Panel';
+import { Stat } from './Stat';
 
 describe('UI primitives', () => {
   it('joins class names and skips falsy parts', () => {
@@ -29,16 +29,6 @@ describe('UI primitives', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));
     expect(onClick).not.toHaveBeenCalled();
-  });
-
-  it('Panel renders title and body', () => {
-    render(
-      <Panel title="Inspector" eyebrow="organism">
-        body
-      </Panel>,
-    );
-    expect(screen.getByRole('heading', { name: 'Inspector' })).toBeInTheDocument();
-    expect(screen.getByText('body')).toBeInTheDocument();
   });
 
   it('Stat shows value and unit', () => {

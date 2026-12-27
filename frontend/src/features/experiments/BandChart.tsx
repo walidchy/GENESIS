@@ -91,20 +91,20 @@ export function BandChart({
                   x={PAD.left - 6}
                   y={sy(top * share) + 3}
                   textAnchor="end"
-                  className="fill-mist-400 font-mono text-[10px]"
+                  className="fill-mist-400 text-2xs"
                 >
                   {formatNumber(top * share)}
                 </text>
               </g>
             ))}
-            <text x={PAD.left} y={height - 5} className="fill-mist-400 font-mono text-[10px]">
+            <text x={PAD.left} y={height - 5} className="fill-mist-400 text-2xs">
               0
             </text>
             <text
               x={width - PAD.right}
               y={height - 5}
               textAnchor="end"
-              className="fill-mist-400 font-mono text-[10px]"
+              className="fill-mist-400 text-2xs"
             >
               tick {formatNumber(last)}
             </text>
@@ -136,19 +136,19 @@ export function BandChart({
         )}
         {hover !== null && (
           <div
-            className="pointer-events-none absolute top-1 z-10 rounded border border-abyss-500 bg-abyss-900/95 px-2.5 py-1.5 text-[0.7rem] text-mist-100"
+            className="tooltip top-1"
             style={
               at(hover) > width / 2 ? { right: width - at(hover) + 10 } : { left: at(hover) + 10 }
             }
           >
-            <p className="data mb-1 text-mist-300">tick {formatNumber(ticks[hover] ?? 0)}</p>
+            <p className="mb-1 text-mist-300">tick {formatNumber(ticks[hover] ?? 0)}</p>
             {series.map((s) => {
               const mean = s.band.mean[hover];
               return (
                 <p key={s.label} className="flex items-center gap-1.5 whitespace-nowrap">
                   <span className="size-2 rounded-sm" style={{ background: s.color }} />
                   <span className="text-mist-300">{s.label}</span>
-                  <span className="data ml-auto pl-3">
+                  <span className="ml-auto pl-3">
                     {mean === null || mean === undefined
                       ? 'none alive'
                       : `${formatValue(mean)} (${formatValue(s.band.low[hover] ?? mean)} to ${formatValue(s.band.high[hover] ?? mean)})`}
@@ -159,7 +159,7 @@ export function BandChart({
           </div>
         )}
       </div>
-      <p className="mt-1 text-right text-[0.68rem] text-mist-400">
+      <p className="mt-1 text-right text-2xs text-mist-400">
         Lines: mean across runs. Bands: 95% confidence interval of that mean.
       </p>
     </div>

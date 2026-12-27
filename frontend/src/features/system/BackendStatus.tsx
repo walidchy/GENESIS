@@ -27,11 +27,11 @@ export function BackendStatus() {
     <span
       role="status"
       title={title}
-      className="inline-flex items-center gap-2 rounded-full border border-abyss-600 bg-abyss-850/80 px-2.5 py-1 font-mono text-[0.7rem] whitespace-nowrap text-mist-300 sm:px-3"
+      className="inline-flex items-center gap-2 rounded-full border border-abyss-600 bg-abyss-850/80 px-2.5 py-1 text-xs whitespace-nowrap text-mist-300 sm:px-3"
     >
-      <StatusDot tone={TONE[state]} live={state === 'online'} />
+      <StatusDot tone={TONE[state]} />
       <span className="sr-only sm:not-sr-only">{LABEL[state]}</span>
-      {health && <span className="hidden text-mist-500 md:inline">v{health.engine_version}</span>}
+      {health && <span className="hidden text-mist-400 md:inline">v{health.engine_version}</span>}
     </span>
   );
 }

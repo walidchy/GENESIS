@@ -102,7 +102,7 @@ export function TimelineDock({ sim }: { sim: Simulation }) {
           <select
             value={summary?.speed ?? 30}
             onChange={(event) => sim.setSpeed(Number(event.target.value))}
-            className="h-8 rounded-lg border border-abyss-500 bg-abyss-800 px-1.5 text-xs text-mist-100"
+            className="h-8 rounded-md border border-abyss-500 bg-abyss-800 px-1.5 text-xs text-mist-100"
           >
             {SPEEDS.map((speed) => (
               <option key={speed} value={speed}>
@@ -113,11 +113,11 @@ export function TimelineDock({ sim }: { sim: Simulation }) {
         </label>
         {/* Two elements, not one: read as one run of text, "tick 1" and "600 ticks/s" became
             "tick 1600 ticks/s" for a screen reader and for anything copied from the page. */}
-        <p className="data text-xs text-mist-300">
+        <p className="text-xs text-mist-300">
           tick {(live?.tick ?? summary?.tick ?? 0).toLocaleString('en-US')}
         </p>
         {running && live && live.rate > 0 && (
-          <p className="data text-xs text-mist-400">{Math.round(live.rate)} ticks/s measured</p>
+          <p className="text-xs text-mist-400">{Math.round(live.rate)} ticks/s measured</p>
         )}
         <div className="ml-auto hidden md:block">
           <ChartLegend series={series} />
@@ -151,12 +151,11 @@ export function TimelineDock({ sim }: { sim: Simulation }) {
         ) : (
           <>
             <label className="flex items-center gap-1.5 text-mist-200">
-              From tick <span className="data text-mist-50">{picked.toLocaleString('en-US')}</span>,
-              with
+              From tick <span className="text-mist-50">{picked.toLocaleString('en-US')}</span>, with
               <select
                 value={twist}
                 onChange={(event) => setTwist(event.target.value as EventKind | '')}
-                className="h-8 rounded-lg border border-abyss-500 bg-abyss-800 px-1.5 text-xs text-mist-100"
+                className="h-8 rounded-md border border-abyss-500 bg-abyss-800 px-1.5 text-xs text-mist-100"
               >
                 <option value="">nothing changed</option>
                 {EVENT_TOOLS.map((tool) => (

@@ -44,7 +44,7 @@ function valueOf(action: string): string {
   const label = screen.getAllByText(action, { selector: 'span' })[0];
   const row = label?.closest('div');
   if (!row) throw new Error(`no row for ${action}`);
-  return row.querySelector('.data')?.textContent ?? '';
+  return row.lastElementChild?.textContent ?? '';
 }
 
 describe('ValueTable', () => {

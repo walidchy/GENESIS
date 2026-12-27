@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 
 import { GenesisMark } from '../../components/brand/GenesisMark';
 import { Badge, StatusDot } from '../../components/ui/Badge';
-import { Kbd } from '../../components/ui/Panel';
+import { Kbd } from '../../components/ui/Stat';
 import { EyeIcon, HomeIcon, OpenIcon, SaveIcon } from '../../components/ui/icons';
 import { usePolling } from '../../hooks/usePolling';
 import { useSize } from '../../hooks/useSize';
@@ -55,7 +55,7 @@ function shortcuts(modes: number): [string, string][] {
 }
 
 const TOOL_BUTTON =
-  'grid size-9 place-items-center rounded-lg text-mist-200 transition-colors hover:bg-abyss-600/80 hover:text-lumen-200';
+  'grid size-9 place-items-center rounded-md text-mist-200 transition hover:bg-abyss-600/80 hover:text-lumen-200 active:scale-[0.97]';
 
 export function SimulationPage() {
   const sim = useSimulation();
@@ -205,7 +205,7 @@ export function SimulationPage() {
         <button
           type="button"
           onClick={() => setHidden(false)}
-          className="absolute right-3 bottom-3 rounded-lg bg-abyss-900/60 px-3 py-1.5 text-xs text-mist-300 hover:text-mist-50"
+          className="absolute right-3 bottom-3 rounded-md bg-abyss-900/60 px-3 py-1.5 text-xs text-mist-300 hover:text-mist-50"
         >
           Show instruments
         </button>
@@ -213,8 +213,8 @@ export function SimulationPage() {
 
       <div
         className={cx(
-          'pointer-events-none absolute inset-0 flex flex-col gap-3 p-3 transition-opacity duration-300',
-          hidden && 'invisible opacity-0',
+          'pointer-events-none absolute inset-0 flex flex-col gap-3 p-3',
+          hidden && 'invisible',
         )}
       >
         <header className="flex flex-wrap items-start gap-3">
@@ -229,7 +229,7 @@ export function SimulationPage() {
                   aria-label="World"
                   value={preset}
                   onChange={(event) => sim.choosePreset(event.target.value)}
-                  className="max-w-56 cursor-pointer rounded bg-abyss-850 pr-1 font-display text-lg text-mist-50"
+                  className="max-w-56 cursor-pointer rounded-md bg-abyss-850 pr-1 font-display text-lg text-mist-50"
                 >
                   {preset === '' && <option value="">Restored world</option>}
                   {presets.map((p) => (
@@ -239,10 +239,7 @@ export function SimulationPage() {
                   ))}
                 </select>
                 <Badge tone={extinct ? 'alarm' : running ? 'lumen' : 'neutral'}>
-                  <StatusDot
-                    tone={extinct ? 'alarm' : running ? 'lumen' : 'neutral'}
-                    live={running}
-                  />
+                  <StatusDot tone={extinct ? 'alarm' : running ? 'lumen' : 'neutral'} />
                   <span role="status" aria-label="State of the world">
                     {extinct ? 'extinct' : status}
                   </span>
@@ -274,7 +271,7 @@ export function SimulationPage() {
                 >
                   {i === 0 ? 'Original' : `Branch ${i}`}
                   {universe.branch_tick !== null && (
-                    <span className="data ml-1.5 text-mist-400">@{universe.branch_tick}</span>
+                    <span className="ml-1.5 text-mist-400">@{universe.branch_tick}</span>
                   )}
                 </button>
               ))}
@@ -292,7 +289,7 @@ export function SimulationPage() {
                   {climate.light > 0.75 ? 'day' : climate.light < 0.25 ? 'night' : 'twilight'}
                 </span>
                 {Math.abs(climate.temperature) >= 0.5 && (
-                  <span className="data">
+                  <span>
                     {climate.temperature > 0 ? '+' : '−'}
                     {Math.abs(climate.temperature).toFixed(0)}°
                   </span>
@@ -375,14 +372,14 @@ export function SimulationPage() {
               type="button"
               aria-expanded={panelOpen}
               onClick={() => setPanelOpen((open) => !open)}
-              className="h-9 rounded-lg px-3 text-xs text-mist-200 hover:bg-abyss-600/80"
+              className="h-9 rounded-md px-3 text-xs whitespace-nowrap text-mist-200 transition hover:bg-abyss-600/80 active:scale-[0.97]"
             >
               {panelOpen ? 'Close panel' : 'Open panel'}
             </button>
             <Link
               to="/experiments"
               title="Design experiments that repeat a world over many seeds"
-              className="grid h-9 place-items-center rounded-lg px-3 text-xs text-mist-200 hover:bg-abyss-600/80 hover:text-lumen-200"
+              className="grid h-9 place-items-center rounded-md px-3 text-xs text-mist-200 transition hover:bg-abyss-600/80 hover:text-lumen-200 active:scale-[0.97]"
             >
               Experiments
             </Link>
@@ -392,7 +389,7 @@ export function SimulationPage() {
         {sim.error && (
           <p
             role="alert"
-            className="pointer-events-auto w-fit rounded-lg border border-alarm-500/50 bg-abyss-900/95 px-4 py-2 text-sm text-alarm-400"
+            className="pointer-events-auto w-fit rounded-md border border-alarm-500/50 bg-abyss-900/95 px-4 py-2 text-sm text-alarm-400"
           >
             {sim.error}
           </p>
@@ -428,7 +425,7 @@ export function SimulationPage() {
               </p>
             )}
             {stats && (
-              <p className="data mt-2 text-[0.68rem] text-mist-400">
+              <p className="mt-2 text-2xs text-mist-400">
                 {Math.round(stats.fps)} frames/s, {stats.drawCalls} draw calls,{' '}
                 {Math.round(stats.triangles / 1000)}k triangles, quality {4 - stats.level} of 4
               </p>
@@ -463,13 +460,13 @@ export function SimulationPage() {
                 </button>
               ))}
             </div>
-            <div className="panel pointer-events-auto hidden w-44 px-3 py-2.5 text-xs sm:block">
+            <div className="panel pointer-events-auto hidden w-48 px-3 py-2.5 text-xs sm:block">
               <label className="flex items-center justify-between gap-2 text-mist-300">
                 Colour
                 <select
                   value={colourBy}
                   onChange={(event) => setMode(event.target.value as ColorMode)}
-                  className="h-7 rounded border border-abyss-500 bg-abyss-800 px-1 text-mist-100"
+                  className="h-7 rounded-md border border-abyss-500 bg-abyss-800 px-1 text-mist-100"
                 >
                   {modes.map(([key, label]) => (
                     <option key={key} value={key}>
@@ -484,12 +481,12 @@ export function SimulationPage() {
                     className="h-1.5 rounded-full"
                     style={{ background: `linear-gradient(90deg, ${ramp.stops.join(', ')})` }}
                   />
-                  <div className="mt-1 flex justify-between text-[0.68rem] text-mist-300">
+                  <div className="mt-1 flex justify-between text-2xs text-mist-300">
                     <span>{ramp.low}</span>
                     <span>{ramp.high}</span>
                   </div>
                   {colourBy === 'memory' && remembering && remembering.share < 1 && (
-                    <p className="mt-1.5 flex items-center gap-1.5 text-[0.68rem] leading-snug text-mist-300">
+                    <p className="mt-1.5 flex items-center gap-1.5 text-2xs leading-snug text-mist-300">
                       <span
                         aria-hidden
                         className="size-2 shrink-0 rounded-full"
@@ -500,7 +497,7 @@ export function SimulationPage() {
                   )}
                 </div>
               ) : (
-                <p className="mt-1.5 text-[0.68rem] leading-snug text-mist-400">
+                <p className="mt-1.5 text-2xs leading-snug text-mist-400">
                   One colour per genetic cluster. The tree of life names them.
                 </p>
               )}

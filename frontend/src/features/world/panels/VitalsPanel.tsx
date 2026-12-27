@@ -1,6 +1,6 @@
 /** The state of the whole world: key numbers, evolving traits, causes of death, field notes. */
 import { TimeChart } from '../../../components/charts/TimeChart';
-import { Stat } from '../../../components/ui/Panel';
+import { Stat } from '../../../components/ui/Stat';
 import type { SpeciesTree, TimelineData, WorldSummary } from '../../../types/api';
 import { GRAZER_COLOR } from '../chartColors';
 import { fieldNotes, type NoteTone } from '../notes';
@@ -69,7 +69,7 @@ export function VitalsPanel({
 
       {memory && (
         <section className="border-t border-abyss-600/60 px-4 py-3">
-          <h3 className="eyebrow">Memory</h3>
+          <h3 className="section-title">Memory</h3>
           <div className="mt-2 grid grid-cols-2 gap-x-3">
             <Stat
               label="Places held"
@@ -121,7 +121,7 @@ export function VitalsPanel({
       )}
 
       <section className="border-t border-abyss-600/60 px-4 py-3">
-        <h3 className="eyebrow">Mean traits of the living</h3>
+        <h3 className="section-title">Mean traits of the living</h3>
         <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-3">
           {TRAITS.map(([key, label]) => (
             <figure key={key}>
@@ -149,7 +149,7 @@ export function VitalsPanel({
       </section>
 
       <section className="border-t border-abyss-600/60 px-4 py-3">
-        <h3 className="eyebrow">How lives ended</h3>
+        <h3 className="section-title">How lives ended</h3>
         <div className="mt-2 grid gap-1.5">
           {CAUSES.map(([key, label]) => {
             const n = metrics?.deaths_by_cause[key] ?? 0;
@@ -165,7 +165,7 @@ export function VitalsPanel({
                     style={{ width: `${deaths > 0 ? (n / deaths) * 100 : 0}%` }}
                   />
                 </div>
-                <span className="data text-right text-mist-100">{n.toLocaleString('en-US')}</span>
+                <span className="text-right text-mist-100">{n.toLocaleString('en-US')}</span>
               </div>
             );
           })}
@@ -173,7 +173,7 @@ export function VitalsPanel({
       </section>
 
       <section className="border-t border-abyss-600/60 px-4 py-3">
-        <h3 className="eyebrow">Field notes</h3>
+        <h3 className="section-title">Field notes</h3>
         {notes.length === 0 ? (
           <p className="mt-2 text-xs text-mist-400">
             Nothing to report yet. New species, extinctions, disasters and peaks are written down
@@ -188,9 +188,7 @@ export function VitalsPanel({
                   className={`mt-1 size-1.5 shrink-0 rounded-full ${NOTE_MARK[note.tone]}`}
                 />
                 <span className="text-mist-200">
-                  <span className="data mr-1.5 text-mist-400">
-                    {note.tick.toLocaleString('en-US')}
-                  </span>
+                  <span className="mr-1.5 text-mist-400">{note.tick.toLocaleString('en-US')}</span>
                   {note.text}
                 </span>
               </li>

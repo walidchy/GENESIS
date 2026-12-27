@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { Kbd } from '../../../components/ui/Panel';
+import { Kbd } from '../../../components/ui/Stat';
 import type { OrganismReport } from '../../../types/api';
 import { HUNTER_COLOR, GRAZER_COLOR } from '../chartColors';
 import { CHOICES, type Choice } from '../choose';
@@ -37,8 +37,8 @@ const GENE_LABEL: Record<string, string> = {
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="border-t border-abyss-600/60 px-4 py-3">
-      <h3 className="eyebrow">{title}</h3>
-      {hint && <p className="mt-0.5 text-[0.7rem] text-mist-400">{hint}</p>}
+      <h3 className="section-title">{title}</h3>
+      {hint && <p className="mt-0.5 text-2xs text-mist-400">{hint}</p>}
       <div className="mt-2">{children}</div>
     </section>
   );
@@ -49,7 +49,7 @@ function Meter({ label, value, text }: { label: string; value: number; text: str
     <div>
       <div className="flex justify-between text-xs">
         <span className="text-mist-300">{label}</span>
-        <span className="data text-mist-100">{text}</span>
+        <span className="text-mist-100">{text}</span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-abyss-600">
         <div
@@ -76,7 +76,7 @@ function GeneRow({ gene }: { gene: NonNullable<OrganismReport['genes']>[number] 
           style={{ left: `${gene.gene * 100}%` }}
         />
       </div>
-      <span className="data text-right text-mist-100">
+      <span className="text-right text-mist-100">
         {gene.value >= 100 ? Math.round(gene.value) : gene.value.toFixed(2)}
       </span>
     </div>
@@ -100,7 +100,7 @@ function SenseRow({ name, value }: { name: string; value: number }) {
           }}
         />
       </div>
-      <span className="data text-right text-mist-100">{value.toFixed(2)}</span>
+      <span className="text-right text-mist-100">{value.toFixed(2)}</span>
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function OrganismPanel({
           learners or instincts, the places it remembers in a world with memory.
         </p>
         <div role="group" aria-labelledby="choose-organism" className="mt-5">
-          <h3 id="choose-organism" className="eyebrow">
+          <h3 id="choose-organism" className="section-title">
             Or open one without pointing
           </h3>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -182,7 +182,6 @@ export function OrganismPanel({
       <div className="px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="eyebrow">Organism {report.id.toLocaleString('en-US')}</p>
             <h2 className="flex items-center gap-2 font-display text-lg text-mist-50 italic">
               <span
                 aria-hidden
@@ -191,6 +190,7 @@ export function OrganismPanel({
               />
               <span className="truncate">{report.species_name}</span>
             </h2>
+            <p className="label">Organism {report.id.toLocaleString('en-US')}</p>
           </div>
           {body ? (
             <Badge tone={body.hunter ? 'ember' : 'lumen'}>
@@ -289,8 +289,8 @@ export function OrganismPanel({
       )}
       <Section title="Family">
         <p className="text-xs text-mist-300">
-          Generation <span className="data text-mist-100">{report.generation}</span>, born at tick{' '}
-          <span className="data text-mist-100">{report.born}</span>.{' '}
+          Generation <span className="text-mist-100">{report.generation}</span>, born at tick{' '}
+          <span className="text-mist-100">{report.born}</span>.{' '}
           {report.children === 0
             ? 'No offspring yet.'
             : `${report.children} offspring, ${report.children_alive} alive.`}
@@ -303,7 +303,7 @@ export function OrganismPanel({
                 key={id}
                 type="button"
                 onClick={() => onSelect(id)}
-                className="data rounded border border-abyss-500 px-1.5 text-[0.68rem] text-mist-200 hover:border-lumen-500/60"
+                className="rounded-md border border-abyss-500 px-1.5 text-2xs text-mist-200 transition-colors hover:border-lumen-500/60"
               >
                 {id}
               </button>

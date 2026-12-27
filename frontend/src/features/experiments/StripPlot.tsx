@@ -70,7 +70,7 @@ export function StripPlot({
                   x={sx(tick)}
                   y={height - PAD.bottom + 14}
                   textAnchor="middle"
-                  className="fill-mist-400 font-mono text-[10px]"
+                  className="fill-mist-400 text-2xs"
                 >
                   {formatValue(tick)}
                 </text>
@@ -125,13 +125,13 @@ export function StripPlot({
         )}
         {hover && (
           <p
-            className="data pointer-events-none absolute z-10 -translate-x-1/2 rounded border border-abyss-500 bg-abyss-900 px-2 py-1 text-[0.68rem] whitespace-nowrap text-mist-100"
+            className="tooltip -translate-x-1/2 whitespace-nowrap"
             style={{ left: Math.min(Math.max(hover.x, 60), width - 60), top: hover.y + 10 }}
           >
             {hover.text}
           </p>
         )}
-        <p className="text-right text-[0.68rem] text-mist-400">
+        <p className="text-right text-2xs text-mist-400">
           Dots are single runs. Bar and whiskers: mean and its 95% confidence interval.
         </p>
       </div>
