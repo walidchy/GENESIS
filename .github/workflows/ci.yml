@@ -91,9 +91,12 @@ jobs:
         working-directory: frontend
         run: npx playwright install --with-deps chromium
       # Builds the frontend, starts the real API on its own port with an empty data folder,
-      # and drives the whole application in a browser.
+      # and drives the whole application in a browser. The runner has no graphics processor:
+      # the browser is started without acceleration and the tests expect the flat map.
       - name: Browser tests
         working-directory: frontend
+        env:
+          GENESIS_E2E_SOFTWARE: 1
         run: npm run e2e
       - name: Keep what a failure left behind
         if: failure()

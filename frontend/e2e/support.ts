@@ -32,21 +32,20 @@ export { expect };
 
 const number = (text: string) => Number(text.replaceAll(',', ''));
 
+/** The two pictures of a world, by the names a screen reader gives them. */
+export const SCENE = 'Live three-dimensional view of the simulated world';
+export const FLAT_MAP = 'Live flat map of the simulated world';
+
 /**
- * The picture of the world this browser is given: the 3D scene where the browser draws with
- * graphics acceleration, the flat map where it does not. Asked the way the app asks.
+ * Whether the browser of this run was started without graphics acceleration (see
+ * playwright.config.ts). The tests do not ask the page which picture it chose: they know which
+ * one such a browser must be given.
  */
-export async function worldPicture(page: Page): Promise<Locator> {
-  const accelerated = await page.evaluate(() =>
-    Boolean(
-      document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true }),
-    ),
-  );
-  return page.getByRole('img', {
-    name: accelerated
-      ? 'Live three-dimensional view of the simulated world'
-      : 'Live flat map of the simulated world',
-  });
+export const software = Boolean(process.env.GENESIS_E2E_SOFTWARE);
+
+/** The picture of the world the browser of this run must be given. */
+export function worldPicture(page: Page): Locator {
+  return page.getByRole('img', { name: software ? FLAT_MAP : SCENE });
 }
 
 /** The live laboratory, as a person uses it. */

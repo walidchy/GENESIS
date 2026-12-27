@@ -16,9 +16,11 @@ const origin = `http://127.0.0.1:${port}`;
 const channel =
   process.env.GENESIS_E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined);
 
-// The runner of continuous integration has no graphics processor, so its browser draws in
-// software and the app shows the flat map there. GENESIS_E2E_SOFTWARE=1 makes the browser of
-// any machine do the same, to see at a desk what the runner sees.
+// The app gives the 3D scene to a browser that draws with graphics acceleration and the flat
+// map to one that does not, and the tests have to know which to expect. They expect the scene.
+// GENESIS_E2E_SOFTWARE=1 starts the browser without acceleration and makes them expect the
+// flat map: continuous integration sets it, because its runner has no graphics processor, and
+// it shows at a desk what the runner sees.
 const args = process.env.GENESIS_E2E_SOFTWARE ? ['--disable-gpu'] : [];
 
 export default defineConfig({

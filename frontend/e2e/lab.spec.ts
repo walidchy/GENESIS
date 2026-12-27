@@ -6,7 +6,7 @@ test('the home page shows a world that is really running', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 1, name: /A laboratory for artificial life/ }),
   ).toBeVisible();
-  await expect(await worldPicture(page)).toBeVisible();
+  await expect(worldPicture(page)).toBeVisible();
 
   // The sentence under the title is read from the engine: its tick moves by itself.
   const account = page.getByText(/organisms are alive/);
