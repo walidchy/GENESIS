@@ -6,6 +6,7 @@
  */
 import type { Frame, WorldSummary } from '../../types/api';
 import { colorizer, type ColorMode } from './scene/colors';
+import { ABYSS_400, ABYSS_850, ABYSS_950, MIST_50 } from '../../styles/tokens';
 
 /** What the page asks the flat map to show beyond positions. */
 export interface Look {
@@ -35,7 +36,7 @@ export function fitWorld(
 
 /** How far from an organism a click on the flat map may land and still select it, in pixels. */
 export const PICK_REACH = 14;
-const SELECTION_COLOR = '#f2f7fb'; // mist-50
+const SELECTION_COLOR = MIST_50;
 
 /** World coordinates under a point of the flat map, or null in the margin around the world. */
 export function groundAt(
@@ -88,7 +89,7 @@ export function paintBiomes(world: WorldSummary): HTMLCanvasElement {
       const cells = world.biomes[row];
       if (!cells) continue;
       for (let col = 0; col < cells.length; col++) {
-        ctx.fillStyle = world.biome_palette[cells[col] ?? 0] ?? '#101010';
+        ctx.fillStyle = world.biome_palette[cells[col] ?? 0] ?? ABYSS_950;
         ctx.fillRect(col, row, 1, 1);
       }
     }
@@ -122,8 +123,8 @@ export function drawWorld(
   ctx.drawImage(biomes, 0, 0, world.width * scale, world.height * scale);
   ctx.globalAlpha = 1;
 
-  ctx.fillStyle = '#0a111b';
-  ctx.strokeStyle = 'rgba(60,80,104,0.6)';
+  ctx.fillStyle = ABYSS_850;
+  ctx.strokeStyle = `${ABYSS_400}99`;
   for (const rock of world.obstacles) {
     ctx.beginPath();
     ctx.arc(rock.x * scale, rock.y * scale, rock.r * scale, 0, Math.PI * 2);

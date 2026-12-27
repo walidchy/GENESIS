@@ -21,6 +21,7 @@ import {
   stateIndex,
   widestMargin,
 } from '../learning';
+import { MIST_100 } from '../../../styles/tokens';
 
 const ORIGIN: Record<LearningReport['kind'], string> = {
   qlearning:
@@ -37,7 +38,7 @@ const CELL_W = (WIDTH - LABEL) / 5;
 const CELL_H = 21;
 const HEAD = 30;
 const BLOCK = HEAD + 5 * CELL_H + 8;
-const INK = '#e3ebf3';
+const INK = MIST_100;
 
 /** One mark per action, drawn around the origin. Identity never rests on colour. */
 function Glyph({ action, x, y }: { action: number; x: number; y: number }) {

@@ -7,8 +7,9 @@ import * as THREE from 'three';
 import type { MemoryPlace, WorldSummary } from '../../../types/api';
 import { placeOpacity } from '../memoryMap';
 import { surfaceAt, type TerrainField } from './field';
+import { EMBER_500, LUMEN_400 } from '../../../styles/tokens';
 
-const COLOR: Record<MemoryPlace['kind'], string> = { food: '#4fe9d8', danger: '#ff8a3d' };
+const COLOR: Record<MemoryPlace['kind'], string> = { food: LUMEN_400, danger: EMBER_500 };
 /** The most places one organism can hold: the engine's upper bound on slots. */
 const MOST = 8;
 

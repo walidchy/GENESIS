@@ -5,6 +5,7 @@ import type { SpeciesTree, TimelineData, WorldSummary } from '../../../types/api
 import { GRAZER_COLOR } from '../chartColors';
 import { fieldNotes, type NoteTone } from '../notes';
 import type { LiveState } from '../useSimulation';
+import { MIST_300 } from '../../../styles/tokens';
 
 const TRAITS: [string, string][] = [
   ['trait_size', 'Body size'],
@@ -99,7 +100,7 @@ export function VitalsPanel({
                         {
                           key: 'start',
                           label: 'At the start',
-                          color: '#a9b8c8',
+                          color: MIST_300,
                           reference: true,
                           ticks: timeline.series.tick,
                           values: shares.map(() => shares[0] ?? 0),

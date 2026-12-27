@@ -19,6 +19,7 @@ import { buildField, surfaceAt, type TerrainField } from './field';
 import { MemoryMarks } from './memoryMarks';
 import { MotionBuffer } from './motion';
 import { Plants, Shockwaves, Sparks } from './particles';
+import { EMBER_400, LUMEN_300, MIST_100, MIST_50 } from '../../../styles/tokens';
 
 /** Rendering effort, best first. `auto` steps down while the frame rate stays low. */
 const LEVELS = [
@@ -109,9 +110,9 @@ export class WorldScene {
   private readonly creatures = new Creatures(this.uniforms);
   private readonly sparks = new Sparks(this.uniforms);
   private readonly waves = new Shockwaves(this.uniforms);
-  private readonly marker = circle('#f2f7fb', 0.95);
-  private readonly senseRing = circle('#8ff7ea', 0.4);
-  private readonly placeRing = circle('#ffb15e', 0.95);
+  private readonly marker = circle(MIST_50, 0.95);
+  private readonly senseRing = circle(LUMEN_300, 0.4);
+  private readonly placeRing = circle(EMBER_400, 0.95);
   private readonly memoryMarks = new MemoryMarks();
   private readonly trail: THREE.Line;
   private readonly resizer: ResizeObserver;
@@ -195,7 +196,7 @@ export class WorldScene {
     );
     this.trail = new THREE.Line(
       trail,
-      new THREE.LineBasicMaterial({ color: '#e3ebf3', transparent: true, opacity: 0.5 }),
+      new THREE.LineBasicMaterial({ color: MIST_100, transparent: true, opacity: 0.5 }),
     );
     this.trail.frustumCulled = false;
     this.scene.add(

@@ -22,5 +22,6 @@
     "noImplicitOverride": true,
     "exactOptionalPropertyTypes": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/styles/tokens.test.ts"]
 }

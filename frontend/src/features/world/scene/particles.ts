@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Frame, LoggedEvent, WorldSummary } from '../../../types/api';
 import type { SceneUniforms } from './environment';
 import { hexToRgb, surfaceAt, type RGB, type TerrainField } from './field';
+import { ALARM_400, EMBER_500, LUMEN_400, MIST_300, MOSS_300 } from '../../../styles/tokens';
 
 /** Every pellet as a small glowing plant, at its exact position. */
 export class Plants {
@@ -86,9 +87,9 @@ export class Plants {
 }
 
 const CAPACITY = 2400;
-const BIRTH: RGB = hexToRgb('#b5f0a8');
+const BIRTH: RGB = hexToRgb(MOSS_300);
 /** Indexed by the engine's cause codes: starvation, damage, old age, predation. */
-const DEATH: RGB[] = ['#ff8a3d', '#ff7a90', '#a9b8c8', '#ff2f4f'].map(hexToRgb);
+const DEATH: RGB[] = [EMBER_500, ALARM_400, MIST_300, '#ff2f4f'].map(hexToRgb);
 
 /** Sparks in a ring buffer. Their whole flight is computed on the GPU from a start time. */
 export class Sparks {
@@ -212,7 +213,7 @@ export class Shockwaves {
       uniforms: {
         uLight: this.uniforms.uLight,
         uAge: { value: 0 },
-        uTint: { value: new THREE.Color(meteor ? '#ff7a3d' : '#4fe9d8') },
+        uTint: { value: new THREE.Color(meteor ? '#ff7a3d' : LUMEN_400) },
       },
       transparent: true,
       depthWrite: false,
