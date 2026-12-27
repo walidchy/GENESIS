@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import time
+
 import pytest
 from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
+
+from app.realtime.sessions import ABANDONED_AFTER
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +31,29 @@ def test_a_session_can_be_opened_only_to_be_watched(client: TestClient) -> None:
     ordinary = _create(client)
     assert manager.get(watched_only["id"]).ephemeral is True
     assert manager.get(ordinary["id"]).ephemeral is False
+
+
+def test_a_watched_only_session_can_be_kept_by_the_page_that_carries_on_with_it(
+    client: TestClient,
+) -> None:
+    manager = client.app.state.sessions
+    world = _create(client, ephemeral=True)
+    client.post(f"/api/v1/sessions/{world['id']}/control", json={"action": "step"})
+
+    kept = client.post(f"/api/v1/sessions/{world['id']}/keep")
+    assert kept.status_code == 200, kept.text
+    # The same world at the same moment, not a new one.
+    assert kept.json()["id"] == world["id"]
+    assert kept.json()["tick"] == 1
+    assert manager.get(world["id"]).ephemeral is False
+
+    # Unwatched for however long, it is no longer dropped.
+    manager.sweep(time.monotonic() + 1000 * ABANDONED_AFTER)
+    assert manager.get(world["id"]) is not None
+
+
+def test_a_session_that_is_gone_cannot_be_kept(client: TestClient) -> None:
+    assert client.post("/api/v1/sessions/nothere/keep").status_code == 404
 
 
 def test_create_and_fetch_session(client: TestClient) -> None:

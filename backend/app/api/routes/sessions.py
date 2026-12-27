@@ -241,6 +241,18 @@ async def download_snapshot(request: Request, session_id: str) -> Response:
     )
 
 
+@router.post("/sessions/{session_id}/keep", summary="Keep a session opened only to be watched")
+async def keep_session(request: Request, session_id: str) -> dict:
+    """Make a watched-only session an ordinary one, for the page that carries on with it.
+
+    The home page hands its world to the lab this way: from then on the world is no longer
+    dropped for being unwatched, and the lab removes it like any world it opened itself.
+    """
+    session = _require(request, session_id)
+    session.ephemeral = False
+    return session.summary()
+
+
 @router.delete("/sessions/{session_id}", summary="Remove a session", status_code=204)
 async def delete_session(request: Request, session_id: str) -> None:
     if not await _manager(request).remove(session_id):
