@@ -39,6 +39,8 @@ export function SpeciesPanel({
   const now = Math.max(1, tree?.tick ?? 1);
   const most = Math.max(1, ...rows.map((r) => r.node.peak));
   const sx = (tick: number) => 12 + (tick / now) * Math.max(1, width - 24);
+  const dimmed = (node: { id: number; extinct: number | null }) =>
+    highlighted !== null && highlighted !== node.id ? 0.25 : node.extinct === null ? 1 : 0.6;
   return (
     <div className="px-4 py-3">
       <p className="text-xs leading-relaxed text-mist-300">
@@ -60,9 +62,23 @@ export function SpeciesPanel({
             role="group"
             aria-label="Tree of simulated species over time"
           >
+            {/* Under every name, so that a line down to a later species never strikes one out. */}
+            <g aria-hidden>
+              {rows.map(
+                (row) =>
+                  row.parentLane !== null && (
+                    <path
+                      key={row.node.id}
+                      d={`M${sx(row.node.born)} ${row.parentLane * ROW + 21}V${row.lane * ROW + 21}`}
+                      stroke={speciesColor(row.node.id)}
+                      strokeOpacity={0.55 * dimmed(row.node)}
+                      strokeWidth={1.25}
+                    />
+                  ),
+              )}
+            </g>
             {rows.map((row) => {
               const { node } = row;
-              const active = highlighted === null || highlighted === node.id;
               const color = speciesColor(node.id);
               const nameX = Math.min(sx(node.born), Math.max(12, width - 150));
               return (
@@ -72,7 +88,7 @@ export function SpeciesPanel({
                   tabIndex={0}
                   aria-pressed={highlighted === node.id}
                   aria-label={`${node.name}: ${node.population} living, peak ${node.peak}`}
-                  opacity={active ? (node.extinct === null ? 1 : 0.6) : 0.25}
+                  opacity={dimmed(node)}
                   className="cursor-pointer outline-offset-0"
                   onClick={() => onHighlight(highlighted === node.id ? null : node.id)}
                   onKeyDown={(event) => {
@@ -88,16 +104,14 @@ export function SpeciesPanel({
                     }\n${node.population} living, peak ${node.peak}`}
                   </title>
                   <rect x={0} y={row.lane * ROW} width={width} height={ROW} fill="transparent" />
-                  {row.parentLane !== null && (
-                    <path
-                      d={`M${sx(node.born)} ${row.parentLane * ROW + 21}V${row.lane * ROW + 21}`}
-                      stroke={color}
-                      strokeOpacity={0.55}
-                      strokeWidth={1.25}
-                    />
-                  )}
                   <path d={ribbon(row, sx, most, now)} fill={color} />
-                  <text x={nameX} y={row.lane * ROW + 11} className="fill-mist-200 text-2xs">
+                  <text
+                    x={nameX}
+                    y={row.lane * ROW + 11}
+                    className="fill-mist-200 stroke-abyss-850 text-2xs"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                  >
                     <tspan className="italic">{node.name}</tspan>
                     <tspan className="fill-mist-400" dx={6}>
                       {node.extinct === null ? node.population : 'extinct'}
