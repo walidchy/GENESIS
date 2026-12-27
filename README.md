@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/brand/genesis-logo-dark.svg" alt="GENESIS" width="420" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/genesis-logo-dark.svg" />
+    <img src="assets/brand/genesis-logo-light.svg" alt="GENESIS" width="420" />
+  </picture>
 </p>
 
 <p align="center"><strong>An artificial life laboratory: digital organisms that evolve, learn and remember, and the tools to run experiments on them.</strong></p>
