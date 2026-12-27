@@ -2,7 +2,7 @@
  * The live laboratory: a full-screen world with instruments around it. The world renders
  * authoritative frames streamed from the backend; nothing here scripts behaviour.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { GenesisMark } from '../../components/brand/GenesisMark';
@@ -138,36 +138,41 @@ export function SimulationPage() {
   const running = status === 'running';
   const extinct = status === 'stopped' && (live?.metrics.population ?? 0) === 0 && live !== null;
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const { target } = event;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const typing = target instanceof Element && target.closest('input, select, textarea');
-      if (typing) return;
-      const digit = Number(event.key);
-      if (event.key === ' ') {
-        event.preventDefault();
-        if (running) sim.pause();
-        else sim.play();
-      } else if (event.key === '.' && !running) sim.step();
-      else if (digit >= 1 && digit <= modes.length) setMode(modes[digit - 1]?.[0] ?? 'species');
-      else if (event.key === 'n' || event.key === 'N') walk(1);
-      else if (event.key === 'p' || event.key === 'P') walk(-1);
-      else if (event.key === 'r' || event.key === 'R') viewRef.current?.resetView();
-      else if ((event.key === 'f' || event.key === 'F') && selected !== null)
-        setFollowing((on) => !on);
-      else if (event.key === 'h' || event.key === 'H') setHidden((on) => !on);
-      else if (event.key === '?') setHelp((on) => !on);
-      else if (event.key === 'Escape') {
-        if (help) setHelp(false);
-        else if (placing) setPlacing(null);
-        else if (hidden) setHidden(false);
-        else select(null);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+  // A key acts on what the page shows at that moment. The browser delivers it to the window
+  // and not through React, so a listener put back after every render could still be the one
+  // of the render before: on a busy machine, Space pressed as soon as the page said "paused"
+  // was answered with another pause. An effect event is brought up to date with the page.
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const { target } = event;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const typing = target instanceof Element && target.closest('input, select, textarea');
+    if (typing) return;
+    const digit = Number(event.key);
+    if (event.key === ' ') {
+      event.preventDefault();
+      if (running) sim.pause();
+      else sim.play();
+    } else if (event.key === '.' && !running) sim.step();
+    else if (digit >= 1 && digit <= modes.length) setMode(modes[digit - 1]?.[0] ?? 'species');
+    else if (event.key === 'n' || event.key === 'N') walk(1);
+    else if (event.key === 'p' || event.key === 'P') walk(-1);
+    else if (event.key === 'r' || event.key === 'R') viewRef.current?.resetView();
+    else if ((event.key === 'f' || event.key === 'F') && selected !== null)
+      setFollowing((on) => !on);
+    else if (event.key === 'h' || event.key === 'H') setHidden((on) => !on);
+    else if (event.key === '?') setHelp((on) => !on);
+    else if (event.key === 'Escape') {
+      if (help) setHelp(false);
+      else if (placing) setPlacing(null);
+      else if (hidden) setHidden(false);
+      else select(null);
+    }
   });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   const question = presets.find((p) => p.slug === preset)?.question;
   const sight = report?.genes?.find((gene) => gene.name === 'sensor_range')?.value ?? 0;

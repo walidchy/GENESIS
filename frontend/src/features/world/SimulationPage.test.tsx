@@ -193,6 +193,34 @@ describe('SimulationPage', () => {
     );
   });
 
+  it('answers Space with what the page shows, through one listener for all its drawings', async () => {
+    const listen = vi.spyOn(window, 'addEventListener');
+    await openWorld();
+    const asked = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => String(url).endsWith('/control'))
+        .map(([, init]) => (JSON.parse(String(init?.body)) as { action: string }).action);
+
+    engineSays({ type: 'frame', data: FRAME });
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(asked()).toEqual(['play']);
+
+    engineSays({ type: 'frame', data: { ...FRAME, status: 'running' } });
+    expect(screen.getByRole('status', { name: 'State of the world' })).toHaveTextContent('running');
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(asked()).toEqual(['play', 'pause']);
+
+    engineSays({ type: 'frame', data: FRAME });
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(asked()).toEqual(['play', 'pause', 'play']);
+
+    // The browser hands a key to the window without going through React. A listener put back
+    // after every drawing could still be the one of the drawing before, and answered Space
+    // pressed on a page that said "paused" with another pause.
+    expect(listen.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1);
+  });
+
   it('opens the shortcut list from the keyboard and closes it with Escape', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     vi.stubGlobal('WebSocket', MockSocket);
