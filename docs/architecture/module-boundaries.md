@@ -42,7 +42,7 @@ and from `core` only the function that reads the commit for a result's provenanc
 | Structure of arrays | `organisms/population.py` | One array per property instead of one object per organism, so every phase is a vectorised pass. |
 | Data, not code | `simulation/config.py` (`EventSpec`), `experiments/spec.py` | An environmental event and an experiment design are validated data. They can be stored, replayed and compared, and nothing a person submits is executed. |
 | Command | `api/routes/sessions.py` (`ControlRequest`) | Play, pause, step, speed and reset are validated messages from REST or the WebSocket, applied under the session's lock between batches of ticks. |
-| Publish and subscribe | `realtime/sessions.py` | The loop publishes frames to one-slot queues; viewers come and go without the loop knowing who listens. |
+| Publish and subscribe | `realtime/sessions.py` (`Viewer`) | The loop offers each frame to every viewer and a viewer holds the latest; viewers come and go without the loop knowing who listens or how fast. |
 | Repository | `persistence/experiments.py` (`ExperimentStore`) | The experiment queue stores and reads results without knowing the tables or the query language. |
 | Registry | `genetics/genome.py` (`GENES`), `experiments/outcomes.py` (`OUTCOMES`) | Genes and outcomes are listed once; the inspector, the charts, the experiment form and the tests are derived from the list, so adding one cannot leave a part of the system behind. |
 

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, ValidationError
 from app.analytics.history import metric_series, species_tree
 from app.analytics.inspect import inspect_organism
 from app.api.errors import GenesisError, NotFoundError, PayloadTooLargeError
-from app.realtime.sessions import MAX_SPEED, MIN_SPEED, Session, SessionManager
+from app.realtime.sessions import MAX_SPEED, MIN_SPEED, Session, SessionManager, Viewer
 from app.simulation import snapshot
 from app.simulation.config import EventSpec, SimulationConfig
 from app.simulation.presets import PRESETS, get_preset, list_presets
@@ -277,11 +277,11 @@ async def stream(websocket: WebSocket, session_id: str) -> None:
         await websocket.close(code=4404)
         return
     await websocket.accept()
-    queue = session.subscribe()
+    viewer = session.subscribe()
     try:
         await websocket.send_json({"type": "world", "data": await session.run(session.world)})
         await websocket.send_json({"type": "frame", "data": await session.run(session.snapshot)})
-        sender = asyncio.ensure_future(_send_frames(websocket, queue))
+        sender = asyncio.ensure_future(_send_frames(websocket, viewer))
         reader = asyncio.ensure_future(_read_commands(websocket, session))
         try:
             await asyncio.wait({sender, reader}, return_when=asyncio.FIRST_COMPLETED)
@@ -292,12 +292,12 @@ async def stream(websocket: WebSocket, session_id: str) -> None:
             # cancellation, not the bare one of the two tasks it has just cancelled.
             await asyncio.shield(asyncio.gather(sender, reader, return_exceptions=True))
     finally:
-        session.unsubscribe(queue)
+        session.unsubscribe(viewer)
 
 
-async def _send_frames(websocket: WebSocket, queue: asyncio.Queue) -> None:
+async def _send_frames(websocket: WebSocket, viewer: Viewer) -> None:
     while True:
-        await websocket.send_text(await queue.get())
+        await websocket.send_text(await viewer.next())
 
 
 async def _read_commands(websocket: WebSocket, session: Session) -> None:

@@ -1,9 +1,10 @@
 """Live sessions: a running engine, its controls, its past, and a frame broadcast.
 
 A :class:`Session` owns one :class:`Engine` and advances it at a target tick rate while
-*running*. Each batch of ticks ends with one :func:`frame`, broadcast to every viewer through a
-one-slot queue: a slow viewer misses intermediate frames but always receives the latest one, so
-there is never a backlog.
+*running*. Each batch of ticks ends with one :func:`frame`, offered to every :class:`Viewer`.
+A viewer holds one frame: one that reads slowly misses the frames in between and is sent the
+latest, so nothing piles up. What a frame says only once, a changed world and the events that
+began, is kept for each viewer until it has been sent to that viewer.
 
 **Threads.** Ticks are CPU work, so they run in a worker thread and the event loop stays free
 to answer requests. Everything that touches an engine goes through :meth:`Session.run`, which
@@ -31,8 +32,8 @@ import asyncio
 import contextlib
 import json
 import time
-from collections.abc import Callable
-from typing import TypeVar
+from collections.abc import Callable, Sequence
+from typing import NamedTuple, TypeVar
 from uuid import uuid4
 
 from app.simulation.config import EventSpec, SimulationConfig
@@ -48,7 +49,64 @@ MIN_SPEED = 1
 MAX_SPEED = 480  # ticks per second requested; the achieved rate is measured and reported
 DEFAULT_SPEED = 30
 MAX_MARKS = 200  # births or deaths located per frame (display only; the metrics count all)
+MAX_EVENTS_OWED = 64  # events kept for a viewer that is not reading; older ones are let go
 ABANDONED_AFTER = 30.0  # seconds unwatched before a session opened only to be watched is dropped
+
+
+def _json(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"))
+
+
+class Broadcast(NamedTuple):
+    """One frame as it is offered to every viewer, encoded once whoever reads it."""
+
+    frame: str  # the members of the frame's JSON object, without the braces around them
+    world: str | None = None  # the world as JSON, when its terrain changed since the last one
+    events: Sequence[str] = ()  # the events that began since the last one, each as JSON
+
+
+class Viewer:
+    """What one viewer is still to be sent.
+
+    Frames replace one another, so a viewer that reads slowly skips to the latest. The world
+    and the events are said once and not repeated in later frames, so they are kept here until
+    this viewer has been sent them: a frame that is skipped takes nothing with it but the
+    places of the births and deaths of its ticks, which are only drawn.
+    """
+
+    def __init__(self) -> None:
+        self._frame: str | None = None
+        self._world: str | None = None
+        self._events: list[str] = []
+        self._waiting = asyncio.Event()
+
+    def offer(self, broadcast: Broadcast) -> None:
+        self._frame = broadcast.frame
+        if broadcast.world is not None:
+            self._world = broadcast.world
+        self._events.extend(broadcast.events)
+        del self._events[:-MAX_EVENTS_OWED]
+        self._waiting.set()
+
+    def forget(self) -> None:
+        """Drop what waits: it belongs to a world that is gone."""
+        self._frame = self._world = None
+        self._events.clear()
+
+    async def next(self) -> str:
+        """The next message as JSON text: the latest frame, with what this viewer was not told.
+
+        Waits until a frame is offered. O(size of the message): the parts were encoded when
+        the frame was made, and are only joined here.
+        """
+        while self._frame is None:
+            self._waiting.clear()
+            await self._waiting.wait()
+        frame, world, events = self._frame, self._world, ",".join(self._events)
+        self._frame = self._world = None
+        self._events.clear()
+        said_once = "" if world is None else f',"world":{world}'
+        return f'{{"type":"frame","data":{{{frame},"new_events":[{events}]}}{said_once}}}'
 
 
 class Session:
@@ -80,7 +138,7 @@ class Session:
         self._sent_world = self.engine.world_version
         self._sent_events = len(self.engine.event_log)
         self._lock = asyncio.Lock()
-        self._subscribers: set[asyncio.Queue] = set()
+        self._subscribers: set[Viewer] = set()
         self._task: asyncio.Task | None = None
 
     async def run(self, work: Callable[[], T]) -> T:
@@ -148,6 +206,8 @@ class Session:
         self.parent = self.branch_tick = None
         self.status = "paused"
         self._sent_world = -1  # viewers need the new terrain
+        for viewer in self._subscribers:
+            viewer.forget()
         await self._broadcast()
 
     async def branch(self, tick: int, name: str | None = None) -> Session:
@@ -166,13 +226,16 @@ class Session:
         return world_summary(self.engine)
 
     def snapshot(self) -> dict:
+        """The world as it is now, for someone who asks once: no event is new to them."""
+        return {**self._frame(), "new_events": []}
+
+    def _frame(self) -> dict:
         return {
             **frame(self.engine),
             "status": self.status,
             "rate": round(self.rate, 1),
             "births_at": self._births,
             "deaths_at": self._deaths,
-            "new_events": self.engine.event_log[self._sent_events :],
         }
 
     def summary(self) -> dict:
@@ -204,15 +267,15 @@ class Session:
             return 0.0
         return (time.monotonic() if now is None else now) - self._left
 
-    def subscribe(self) -> asyncio.Queue:
-        """A queue that always holds at most the latest message, as encoded JSON text."""
-        queue: asyncio.Queue = asyncio.Queue(maxsize=1)
-        self._subscribers.add(queue)
+    def subscribe(self) -> Viewer:
+        """A new viewer, offered every frame from now on."""
+        viewer = Viewer()
+        self._subscribers.add(viewer)
         self._left = None
-        return queue
+        return viewer
 
-    def unsubscribe(self, queue: asyncio.Queue) -> None:
-        self._subscribers.discard(queue)
+    def unsubscribe(self, viewer: Viewer) -> None:
+        self._subscribers.discard(viewer)
         if not self._subscribers and self._left is None:
             self._left = time.monotonic()
         # A live session with no viewers should not keep burning CPU; pause it so an abandoned
@@ -223,23 +286,21 @@ class Session:
     async def _broadcast(self) -> None:
         self._publish(await self.run(self._encode))
 
-    def _encode(self) -> str:
-        """The next message, encoded once for all viewers. Carries the world when it changed."""
-        message: dict = {"type": "frame", "data": self.snapshot()}
+    def _encode(self) -> Broadcast:
+        """The next frame, encoded once for all viewers, with what is said only once."""
+        members = _json(self._frame())[1:-1]
         self._births, self._deaths = [], []
+        events = [_json(event) for event in self.engine.event_log[self._sent_events :]]
         self._sent_events = len(self.engine.event_log)
+        world = None
         if self.engine.world_version != self._sent_world:
             self._sent_world = self.engine.world_version
-            message["world"] = self.world()
-        return json.dumps(message, separators=(",", ":"))
+            world = _json(self.world())
+        return Broadcast(members, world, events)
 
-    def _publish(self, message: str) -> None:
-        for queue in list(self._subscribers):
-            if queue.full():
-                with contextlib.suppress(asyncio.QueueEmpty):
-                    queue.get_nowait()
-            with contextlib.suppress(asyncio.QueueFull):
-                queue.put_nowait(message)
+    def _publish(self, broadcast: Broadcast) -> None:
+        for viewer in self._subscribers:
+            viewer.offer(broadcast)
 
     # -- loop ---------------------------------------------------------------
     _closed = False
@@ -305,16 +366,16 @@ class Session:
             wanted = int(owed)
             if wanted > 0:
 
-                def work(steps: int = wanted) -> tuple[int, str]:
+                def work(steps: int = wanted) -> tuple[int, Broadcast]:
                     done = self._advance(steps, STEP_BUDGET)
                     return done, self._encode()
 
-                done, message = await self.run(work)
+                done, broadcast = await self.run(work)
                 owed -= done
                 finished = clock()
                 self.rate += 0.1 * (done / max(finished - last_batch, 1e-3) - self.rate)
                 last_batch = finished
-                self._publish(message)
+                self._publish(broadcast)
             await asyncio.sleep(max(0.002, 1.0 / FPS - (clock() - started)))
 
     async def _halt(self) -> None:

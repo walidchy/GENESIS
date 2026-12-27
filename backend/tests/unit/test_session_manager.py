@@ -1,9 +1,10 @@
-"""SessionManager reclaim and viewer-driven auto-pause.
+"""Live sessions: who is dropped and when, the engine's lock, and what a viewer is sent.
 
-These guard the lifecycle rules that keep abandoned viewer sessions from pinning the CPU or
-accumulating without bound: a running session pauses when its last viewer leaves, a session
-opened only to be watched is dropped once nobody watches it, and creating over the limit
-reclaims unwatched sessions, the longest unwatched first.
+The lifecycle rules keep abandoned viewer sessions from pinning the CPU or accumulating
+without bound: a running session pauses when its last viewer leaves, a session opened only to
+be watched is dropped once nobody watches it, and creating over the limit reclaims unwatched
+sessions, the longest unwatched first. A viewer that reads slowly is sent the latest frame,
+together with what the frames it skipped said only once.
 """
 
 from __future__ import annotations
@@ -15,7 +16,15 @@ import time
 
 import pytest
 
-from app.realtime.sessions import ABANDONED_AFTER, Session, SessionManager
+from app.realtime.sessions import (
+    ABANDONED_AFTER,
+    MAX_EVENTS_OWED,
+    Broadcast,
+    Session,
+    SessionManager,
+    Viewer,
+)
+from app.simulation.config import EventSpec
 from app.simulation.presets import get_preset
 
 
@@ -26,10 +35,10 @@ def _config():
 def test_unsubscribe_pauses_session_with_no_viewers() -> None:
     session = Session(_config())
     session.status = "running"
-    queue = session.subscribe()
-    session.unsubscribe(queue)
+    viewer = session.subscribe()
+    session.unsubscribe(viewer)
     assert session.status == "paused"
-    assert not session._subscribers
+    assert not session.watched
 
 
 def test_unsubscribe_keeps_running_while_other_viewers_remain() -> None:
@@ -81,12 +90,12 @@ def test_a_world_opened_only_to_be_watched_is_dropped_once_nobody_watches_it() -
     assert manager.get(world.id) is world
 
     # Watched, however long: kept.
-    queue = world.subscribe()
+    viewer = world.subscribe()
     manager.sweep(now + 100 * ABANDONED_AFTER)
     assert manager.get(world.id) is world
 
     # Its viewer leaves. Soon after it is still there, for a connection that comes back.
-    world.unsubscribe(queue)
+    world.unsubscribe(viewer)
     left = time.monotonic()
     manager.sweep(left + ABANDONED_AFTER / 2)
     assert manager.get(world.id) is world
@@ -156,9 +165,14 @@ def test_work_that_fails_releases_the_engine_and_reports_the_error() -> None:
     assert asyncio.run(scenario()) == 7
 
 
-async def _next(queue: asyncio.Queue) -> dict:
-    """The next frame a viewer receives; fails instead of waiting for ever."""
-    return json.loads(await asyncio.wait_for(queue.get(), 5))["data"]
+async def _message(viewer: Viewer) -> dict:
+    """The next message a viewer is sent; fails instead of waiting for ever."""
+    return json.loads(await asyncio.wait_for(viewer.next(), 5))
+
+
+async def _next(viewer: Viewer) -> dict:
+    """The frame of the next message a viewer is sent."""
+    return (await _message(viewer))["data"]
 
 
 def test_a_pause_between_two_batches_is_told_to_the_viewers() -> None:
@@ -166,15 +180,15 @@ def test_a_pause_between_two_batches_is_told_to_the_viewers() -> None:
 
     async def scenario() -> tuple[dict, dict]:
         session = Session(_config())
-        queue = session.subscribe()
+        viewer = session.subscribe()
         session.play()
-        running = await _next(queue)
+        running = await _next(viewer)
         # The frame has just gone out and the loop now sleeps until the next batch is due:
         # this pause lands between two batches, as most pauses do.
         session.pause()
-        paused = await _next(queue)
+        paused = await _next(viewer)
         while paused["status"] != "paused":
-            paused = await _next(queue)
+            paused = await _next(viewer)
         await session.stop()
         return running, paused
 
@@ -192,11 +206,11 @@ def test_a_play_that_arrives_while_the_pause_is_being_told_still_runs_the_world(
 
     async def scenario() -> tuple[dict, dict]:
         session = Session(_config())
-        queue = session.subscribe()
+        viewer = session.subscribe()
         encode = session._encode
         telling, go_on = threading.Event(), threading.Event()
 
-        def held_while_paused() -> str:
+        def held_while_paused() -> Broadcast:
             if session.status == "paused":
                 telling.set()
                 go_on.wait(10)
@@ -204,15 +218,15 @@ def test_a_play_that_arrives_while_the_pause_is_being_told_still_runs_the_world(
 
         session._encode = held_while_paused
         session.play()
-        await _next(queue)
+        await _next(viewer)
         session.pause()
         await asyncio.to_thread(telling.wait, 10)  # the loop is now making the "paused" frame
         session.play()
         stood = {"tick": session.engine.tick}
         go_on.set()
-        frame = await _next(queue)
+        frame = await _next(viewer)
         while frame["tick"] <= stood["tick"]:
-            frame = await _next(queue)
+            frame = await _next(viewer)
         await session.stop()
         return stood, frame
 
@@ -222,14 +236,12 @@ def test_a_play_that_arrives_while_the_pause_is_being_told_still_runs_the_world(
 
 
 def test_resettling_an_ended_world_is_told_to_the_viewers() -> None:
-    from app.simulation.config import EventSpec
-
     async def scenario() -> dict:
         session = Session(_config())
-        queue = session.subscribe()
+        viewer = session.subscribe()
         session.status = "stopped"  # as after an extinction
         await session.trigger(EventSpec(kind="migration", count=20))
-        frame = await _next(queue)
+        frame = await _next(viewer)
         await session.stop()
         return frame
 
@@ -238,13 +250,12 @@ def test_resettling_an_ended_world_is_told_to_the_viewers() -> None:
 
 def test_an_event_asked_of_a_paused_world_is_told_to_the_viewers() -> None:
     """A paused world sends no frames by itself: the request must not vanish until the next tick."""
-    from app.simulation.config import EventSpec
 
     async def scenario() -> dict:
         session = Session(_config())
-        queue = session.subscribe()
+        viewer = session.subscribe()
         await session.trigger(EventSpec(kind="drought"))
-        frame = await _next(queue)
+        frame = await _next(viewer)
         await session.stop()
         return frame
 
@@ -253,3 +264,103 @@ def test_an_event_asked_of_a_paused_world_is_told_to_the_viewers() -> None:
     assert frame["tick"] == 0
     assert frame["waiting"] == ["drought"]
     assert frame["events"] == []
+
+
+def test_a_viewer_that_reads_slowly_is_sent_the_latest_frame() -> None:
+    async def scenario() -> tuple[dict, bool]:
+        viewer = Viewer()
+        for tick in (1, 2, 3):
+            viewer.offer(Broadcast(f'"tick":{tick}'))
+        latest = await _message(viewer)
+        try:
+            await asyncio.wait_for(viewer.next(), 0.05)
+        except TimeoutError:
+            return latest, True
+        return latest, False
+
+    latest, waited = asyncio.run(scenario())
+    assert latest == {"type": "frame", "data": {"tick": 3, "new_events": []}}
+    assert waited  # the frames in between are gone: there is nothing more to send
+
+
+def test_what_a_skipped_frame_said_only_once_is_still_sent() -> None:
+    """A frame carries the world when the terrain changed and the events that began, once.
+    A viewer that skips that frame must find both in the next one it reads."""
+
+    async def scenario() -> tuple[list[dict], dict, dict]:
+        session = Session(_config())
+        attentive, slow = session.subscribe(), session.subscribe()
+        await session.trigger(EventSpec(kind="meteor"))
+        read = [await _message(attentive)]  # the meteor waits for the next tick
+        await session.step_once()
+        read.append(await _message(attentive))  # it struck: the terrain changed
+        await session.step_once()
+        read.append(await _message(attentive))
+        skipped_to = await _message(slow)
+        await session.step_once()
+        after = await _message(slow)
+        await session.stop()
+        return read, skipped_to, after
+
+    read, skipped_to, after = asyncio.run(scenario())
+    asked, struck, later = read
+    assert "world" not in asked
+    assert asked["data"]["new_events"] == []
+    assert struck["world"]["version"] == 1
+    assert [event["kind"] for event in struck["data"]["new_events"]] == ["meteor"]
+    assert "world" not in later
+    assert later["data"]["new_events"] == []
+
+    assert skipped_to["data"]["tick"] == 2  # the latest frame, not the first it missed
+    assert skipped_to["world"] == struck["world"]
+    assert skipped_to["data"]["new_events"] == struck["data"]["new_events"]
+    assert "world" not in after
+    assert after["data"]["new_events"] == []
+
+
+def test_a_viewer_that_does_not_read_is_owed_only_so_many_events() -> None:
+    async def scenario() -> dict:
+        viewer = Viewer()
+        for number in range(MAX_EVENTS_OWED + 5):
+            viewer.offer(Broadcast('"tick":0', events=[f'{{"number":{number}}}']))
+        return await _message(viewer)
+
+    events = asyncio.run(scenario())["data"]["new_events"]
+    assert [event["number"] for event in events] == list(range(5, MAX_EVENTS_OWED + 5))
+
+
+def test_a_reset_forgets_what_a_viewer_had_not_read() -> None:
+    """The events of the world that is gone must not be drawn on the one that replaces it."""
+
+    async def scenario() -> dict:
+        session = Session(_config())
+        viewer = session.subscribe()
+        await session.trigger(EventSpec(kind="meteor"))
+        await session.step_once()
+        await session.reset()
+        message = await _message(viewer)
+        await session.stop()
+        return message
+
+    message = asyncio.run(scenario())
+    assert message["data"]["tick"] == 0
+    assert message["data"]["new_events"] == []
+    assert message["world"]["version"] == 0
+
+
+def test_a_viewer_waiting_through_a_reset_is_sent_the_frame_after_it() -> None:
+    """A frame offered and then forgotten wakes the reader for nothing: it must go on waiting
+    and never send a message with no frame in it."""
+
+    async def scenario() -> dict:
+        viewer = Viewer()
+        reading = asyncio.ensure_future(viewer.next())
+        await asyncio.sleep(0)  # the reader now waits
+        viewer.offer(Broadcast('"tick":7'))
+        viewer.forget()
+        await asyncio.sleep(0.05)
+        assert not reading.done()
+        viewer.offer(Broadcast('"tick":0'))
+        return json.loads(await asyncio.wait_for(reading, 5))
+
+    assert asyncio.run(scenario())["data"] == {"tick": 0, "new_events": []}
