@@ -75,6 +75,8 @@ Engine version 0.3.0.
   its hash with the published one.
 - Measured engine throughput by world and by population size on the target laptop.
 - Notes on the algorithms, fourteen architecture decision records, and the system as built.
+- A film of the running application at the top of the README, and the script that records it
+  (`frontend/scripts/film.mjs`).
 
 **Quality**
 

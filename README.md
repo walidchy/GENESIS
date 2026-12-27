@@ -20,7 +20,15 @@ inferential statistics.
 > comes from the simulation.
 
 <p align="center">
-  <img src="docs/screenshots/landing.png" alt="The home page: the title over a world that is a real run, with its tick, its living, its births and its deaths in the sentence below" width="900" />
+  <a href="docs/film/genesis.mp4">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/landing.png" />
+      <img src="docs/film/genesis.webp" alt="The live laboratory in motion: the camera turns around an island of organisms in the sea, and a meteor falls on it" width="900" />
+    </picture>
+  </a>
+  <br />
+  <a href="docs/film/genesis.mp4">Watch the film</a>: 54 seconds, captioned, no sound, recorded from the
+  running application.
 </p>
 
 ## What you can do with it
