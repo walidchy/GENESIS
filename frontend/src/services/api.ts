@@ -53,7 +53,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
-    throw new ApiError(0, 'network_error', 'The GENESIS backend is not reachable.', cause);
+    throw new ApiError(0, 'network_error', 'The engine does not answer.', cause);
   }
 
   if (response.status === 204) return undefined as T;

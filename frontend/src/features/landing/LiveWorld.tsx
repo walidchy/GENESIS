@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { PauseIcon, PlayIcon } from '../../components/ui/icons';
 import { useWatching } from '../../hooks/useWatching';
+import { cx } from '../../lib/cx';
 import { GONE, OFFLINE, type Simulation, useSimulation } from '../world/useSimulation';
 import { WorldView } from '../world/WorldView';
 
@@ -89,7 +90,13 @@ export function LiveWorld({ children, actions }: { children: ReactNode; actions:
     <section
       ref={stage}
       aria-labelledby="hero-title"
-      className="relative isolate flex h-[calc(100svh-4rem)] max-h-[62rem] min-h-[36rem] flex-col justify-end overflow-hidden bg-abyss-900"
+      className={cx(
+        'relative isolate flex flex-col justify-end overflow-hidden bg-abyss-900',
+        // With no engine there is no world to give the height of the window to.
+        sim.error === OFFLINE
+          ? 'pt-24 md:pt-32'
+          : 'h-[calc(100svh-4rem)] max-h-[62rem] min-h-[36rem]',
+      )}
     >
       {sim.world && (
         <div className="absolute inset-0 -z-20 animate-arrive">

@@ -240,6 +240,18 @@ afterEach(() => {
 });
 
 describe('ExperimentsPage', () => {
+  it('says that the engine is not running in place of a form it could not fill, and tries again', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent('The engine is not running.');
+    expect(screen.queryByRole('button', { name: 'Run the experiment' })).toBeNull();
+
+    stubApi([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Run the experiment' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('explains what is missing instead of sending an incomplete design', async () => {
     const posted = stubApi([]);
     renderPage();

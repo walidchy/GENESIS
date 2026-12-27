@@ -6,7 +6,10 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router';
 
 import { GenesisMark } from '../../components/brand/GenesisMark';
+import { NoticePage } from '../../components/layout/NoticePage';
 import { Badge, StatusDot } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonClass';
 import { Kbd } from '../../components/ui/Stat';
 import { EyeIcon, HomeIcon, OpenIcon, SaveIcon } from '../../components/ui/icons';
 import { usePolling } from '../../hooks/usePolling';
@@ -22,7 +25,7 @@ import { TimelineDock } from './panels/TimelineDock';
 import { VitalsPanel } from './panels/VitalsPanel';
 import { NO_MEMORY_COLOR, RAMPS, type ColorMode } from './scene/colors';
 import type { SceneStats } from './scene/WorldScene';
-import { useSimulation } from './useSimulation';
+import { OFFLINE, useSimulation } from './useSimulation';
 import { WorldView, type WorldViewHandle } from './WorldView';
 
 type Tab = 'vitals' | 'species' | 'organism';
@@ -179,6 +182,31 @@ export function SimulationPage() {
   const wide = window.innerWidth >= 900;
   const ramp = colourBy === 'species' ? null : RAMPS[colourBy];
   const climate = live?.climate;
+
+  // No world was ever shown and none can be. Instruments full of zeros would read as data,
+  // and their buttons would do nothing.
+  if (sim.error === OFFLINE && !sim.world) {
+    return (
+      <NoticePage
+        title="The engine is not running."
+        actions={
+          <>
+            <Button variant="primary" size="lg" onClick={() => window.location.reload()}>
+              Try again
+            </Button>
+            <Link to="/" className={buttonClass('secondary', 'lg')}>
+              Back to the home page
+            </Link>
+          </>
+        }
+      >
+        <p role="alert">
+          The lab shows worlds that the engine computes on this machine, and the engine does not
+          answer. Start GENESIS with Start-GENESIS.bat, then try again.
+        </p>
+      </NoticePage>
+    );
+  }
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-abyss-950 select-none">

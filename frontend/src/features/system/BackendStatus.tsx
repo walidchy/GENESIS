@@ -20,8 +20,8 @@ export function BackendStatus() {
   const title = health
     ? `GENESIS ${health.version} · engine ${health.engine_version} · ${health.database_backend} ${health.database} · Python ${health.python} · NumPy ${health.numpy}`
     : state === 'offline'
-      ? 'The backend is not reachable. Start it with Start-GENESIS.bat.'
-      : 'Contacting the backend…';
+      ? 'The engine does not answer. Start GENESIS with Start-GENESIS.bat.'
+      : 'Contacting the engine…';
 
   return (
     <span

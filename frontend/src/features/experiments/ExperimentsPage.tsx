@@ -115,20 +115,19 @@ export function ExperimentsPage() {
           )}
         </nav>
 
-        <main className="min-w-0 flex-1">
-          {offline && (
-            <p
-              role="alert"
-              className="m-5 rounded-md border border-alarm-500/50 px-4 py-3 text-sm text-alarm-400"
-            >
-              The GENESIS backend is not reachable. Start it and{' '}
-              <button type="button" className="underline" onClick={() => setRefresh((n) => n + 1)}>
-                try again
-              </button>
-              .
-            </p>
-          )}
-          {selected === null ? (
+        <main id="content" className="min-w-0 flex-1">
+          {offline ? (
+            <div role="alert" className="max-w-3xl px-5 py-8 sm:px-8">
+              <h2 className="font-display text-2xl text-mist-50">The engine is not running.</h2>
+              <p className="mt-2 text-sm leading-relaxed text-mist-300">
+                Experiments are run and kept by the engine on this machine, and it does not answer.
+                Start GENESIS with Start-GENESIS.bat, then try again.
+              </p>
+              <Button className="mt-5" onClick={() => setRefresh((n) => n + 1)}>
+                Try again
+              </Button>
+            </div>
+          ) : selected === null ? (
             <Designer outcomes={outcomes} onSubmit={start} />
           ) : shown ? (
             <ResultView

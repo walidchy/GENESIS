@@ -65,7 +65,8 @@ function explain(cause: unknown, fallback: string): string {
 }
 
 /** What `error` says when the engine does not answer at all. */
-export const OFFLINE = 'The GENESIS backend is not reachable. Start it and reload.';
+export const OFFLINE =
+  'The engine does not answer. Start GENESIS with Start-GENESIS.bat and reload this page.';
 /** What `error` says when the engine answers and no longer has the world. */
 export const GONE = 'This world is no longer on the server. Choose a preset to start a new one.';
 
@@ -262,7 +263,7 @@ export function useSimulation(
         .control(activeId, body)
         .then(merge)
         .catch((cause: unknown) =>
-          setError(explain(cause, 'Control failed; the backend may be offline.')),
+          setError(explain(cause, 'The engine did not take that. It may have stopped.')),
         );
     },
     [activeId, merge],

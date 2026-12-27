@@ -38,14 +38,20 @@ afterEach(() => {
 });
 
 describe('SimulationPage', () => {
-  it('shows an error when the backend is offline', async () => {
+  it('says that the engine is not running, and shows no instruments it could not fill', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     vi.stubGlobal('WebSocket', MockSocket);
     renderPage();
-    expect(await screen.findByText(/not reachable|could not load/i)).toBeInTheDocument();
-    // Controls still render so the layout is usable once the backend returns.
-    expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Step' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/the engine does not answer/);
+    expect(screen.getByRole('heading', { name: 'The engine is not running.' })).toBeInTheDocument();
+    // The page used to keep its controls, which did nothing, over figures that were all zero.
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+    expect(screen.queryByText('Population')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to the home page' })).toHaveAttribute(
+      'href',
+      '/',
+    );
   });
 
   it('loads a session and its preset question when online', async () => {
@@ -176,10 +182,7 @@ describe('SimulationPage', () => {
   });
 
   it('offers every instrument of the laboratory by name', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    vi.stubGlobal('WebSocket', MockSocket);
-    renderPage();
-    await screen.findByRole('alert');
+    await openWorld();
     for (const tab of ['World', 'Tree of life', 'Organism']) {
       expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
     }
@@ -222,10 +225,7 @@ describe('SimulationPage', () => {
   });
 
   it('opens the shortcut list from the keyboard and closes it with Escape', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    vi.stubGlobal('WebSocket', MockSocket);
-    renderPage();
-    await screen.findByRole('alert');
+    await openWorld();
     expect(screen.queryByText('play or pause')).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: '?' });
     expect(screen.getByText('play or pause')).toBeInTheDocument();
@@ -235,9 +235,7 @@ describe('SimulationPage', () => {
 
   it('describes the flat map, and not the 3D controls, where the scene cannot be drawn', async () => {
     // jsdom has no 3D graphics, as some browsers have none worth using: the flat map stands in.
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    vi.stubGlobal('WebSocket', MockSocket);
-    renderPage();
+    await openWorld();
     await screen.findByRole('img', { name: 'Live flat map of the simulated world' });
     fireEvent.keyDown(window, { key: '?' });
     expect(screen.getByText(/shown as a flat map/)).toBeInTheDocument();
