@@ -1,8 +1,7 @@
 /** The research lab: design multi-seed experiments, watch them run, and read what they show. */
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
 
-import { GenesisMark } from '../../components/brand/GenesisMark';
+import { SiteHeader } from '../../components/layout/SiteHeader';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { usePolling } from '../../hooks/usePolling';
@@ -59,36 +58,25 @@ export function ExperimentsPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-abyss-900">
-      <header className="flex flex-wrap items-center gap-4 border-b border-abyss-600/60 px-5 py-3">
-        <Link to="/" aria-label="GENESIS home" className="flex items-center gap-3">
-          <GenesisMark size={28} />
-          <span className="font-display text-lg text-mist-50">Experiments</span>
-        </Link>
-        <p className="hidden text-sm text-mist-400 md:block">
-          Independent runs are the unit of evidence.
-        </p>
-        <Link
-          to="/world"
-          className="ml-auto rounded-md px-3 py-1.5 text-sm text-mist-200 hover:bg-abyss-700 hover:text-lumen-200"
-        >
-          Open the live world
-        </Link>
-      </header>
-
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col md:flex-row">
         <nav
           aria-label="Experiments"
-          className="shrink-0 border-b border-abyss-600/60 p-3 md:w-72 md:border-r md:border-b-0"
+          className="shrink-0 border-b border-abyss-600/60 px-5 py-8 sm:px-6 md:w-72 md:border-r md:border-b-0"
         >
+          <h1 className="font-display text-2xl text-mist-50">Experiments</h1>
+          <p className="mt-1 text-sm leading-relaxed text-mist-400">
+            Independent runs are the unit of evidence.
+          </p>
           <Button
             variant={selected === null ? 'primary' : 'secondary'}
-            className="w-full"
+            className="mt-5 w-full"
             onClick={() => setSelected(null)}
           >
             New experiment
           </Button>
-          <ul className="mt-3 flex gap-2 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
+          <ul className="-mx-3 mt-4 flex gap-2 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
             {(list ?? []).map((experiment) => (
               <li key={experiment.id} className="shrink-0">
                 <button
@@ -103,7 +91,7 @@ export function ExperimentsPage() {
                   )}
                 >
                   <span className="block truncate text-sm">{experiment.name}</span>
-                  <span className="data mt-0.5 flex items-center gap-2 text-[0.68rem] text-mist-400">
+                  <span className="mt-0.5 flex items-center gap-2 text-xs text-mist-400">
                     {isActive(experiment) ? (
                       <Badge tone="lumen">
                         {experiment.runs_done}/{experiment.runs_total}
@@ -120,14 +108,14 @@ export function ExperimentsPage() {
             ))}
           </ul>
           {list?.length === 0 && (
-            <p className="mt-4 px-1 text-xs leading-relaxed text-mist-400">
+            <p className="mt-4 text-sm leading-relaxed text-mist-400">
               No experiments yet. Finished ones are kept here, with every run, until you delete
               them.
             </p>
           )}
         </nav>
 
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main className="min-w-0 flex-1">
           {offline && (
             <p
               role="alert"

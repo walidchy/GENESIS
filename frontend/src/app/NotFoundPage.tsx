@@ -1,18 +1,31 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 
-import { GenesisMark } from '../components/brand/GenesisMark';
+import { SiteHeader } from '../components/layout/SiteHeader';
+import { buttonClass } from '../components/ui/buttonClass';
 
 export function NotFoundPage() {
+  const { pathname } = useLocation();
   return (
-    <main className="grid min-h-screen place-items-center px-6 text-center">
-      <div className="flex flex-col items-center gap-4">
-        <GenesisMark size={64} />
-        <p className="eyebrow">404 · no organism found here</p>
-        <h1 className="font-display text-3xl text-mist-50">This habitat does not exist.</h1>
-        <Link to="/" className="text-sm text-lumen-300 underline-offset-4 hover:underline">
-          Return to the surface
-        </Link>
-      </div>
-    </main>
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-6xl px-5 py-20 sm:px-6 md:py-28">
+        <h1 className="font-display text-3xl leading-tight font-light text-mist-50 md:text-4xl">
+          This habitat does not exist.
+        </h1>
+        <p className="mt-5 max-w-2xl text-base leading-relaxed text-mist-300 md:text-lg">
+          GENESIS has no page at{' '}
+          <span className="font-mono text-[0.9em] break-all text-mist-100">{pathname}</span>. The
+          worlds are in the lab, and what was measured on them is on the home page.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <Link to="/world" className={buttonClass('primary', 'lg')}>
+            Open the lab
+          </Link>
+          <Link to="/" className={buttonClass('secondary', 'lg')}>
+            Return to the surface
+          </Link>
+        </div>
+      </main>
+    </>
   );
 }
