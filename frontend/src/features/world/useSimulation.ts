@@ -4,10 +4,15 @@
  * Exactly one session streams at a time. Frames arrive up to 30×/s, so they go straight to
  * listeners (the 3D scene) and into a ref; only the lighter metrics reach React state,
  * throttled, so the page never re-renders per frame. Leaving a session pauses it on the server.
+ *
+ * The page asks for each frame once it has dealt with the one before. A browser takes
+ * everything off the socket whether or not the page keeps up, so frames sent by the clock to
+ * a page that is slower than the engine wait in a queue that only grows: the page shows a
+ * world further and further in the past, and a pause is seen long after it happened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { api, ApiError, streamUrl } from '../../services/api';
+import { api, ApiError, NEXT_FRAME, streamUrl } from '../../services/api';
 import type {
   ControlRequest,
   EventSpec,
@@ -138,7 +143,11 @@ export function useSimulation(
           setError(null);
         } else {
           if (message.world) setWorld(message.world);
-          receive(message.data);
+          try {
+            receive(message.data);
+          } finally {
+            socket.send(NEXT_FRAME);
+          }
         }
       };
       socket.onclose = (event: CloseEvent) => {

@@ -3,6 +3,13 @@
 REST creates and controls sessions and reads their past; a WebSocket streams the static world
 once and then every frame, and accepts the same control commands. Engines are only touched
 through :meth:`Session.run`, which keeps each one on a single thread at a time.
+
+**The pace of the stream.** A program that reads its socket slowly holds the server back by
+itself, and is sent the latest frame when it reads again. A browser is different: it takes
+everything off the socket whether or not the page keeps up, so the frames a slow page has not
+reached wait inside the browser and the page shows a world further and further in the past. A
+viewer that connects with ``?paced=true`` is therefore sent a frame only when it asks for one,
+by sending :data:`NEXT` once it has dealt with the last.
 """
 
 from __future__ import annotations
@@ -25,6 +32,8 @@ from app.simulation.config import EventSpec, SimulationConfig
 from app.simulation.presets import PRESETS, get_preset, list_presets
 
 router = APIRouter(tags=["sessions"])
+
+NEXT = "next"  # what a viewer that sets its own pace sends when it is ready for another frame
 
 
 class CreateSessionRequest(BaseModel):
@@ -267,7 +276,7 @@ def _trusted_origin(websocket: WebSocket) -> bool:
 
 
 @router.websocket("/sessions/{session_id}/stream")
-async def stream(websocket: WebSocket, session_id: str) -> None:
+async def stream(websocket: WebSocket, session_id: str, paced: bool = False) -> None:
     if not _trusted_origin(websocket):
         await websocket.close(code=4403)
         return
@@ -278,11 +287,14 @@ async def stream(websocket: WebSocket, session_id: str) -> None:
         return
     await websocket.accept()
     viewer = session.subscribe()
+    # Set each time a viewer that sets its own pace asks for a frame. The frame sent on
+    # arrival is the first it has to answer.
+    asked = asyncio.Event() if paced else None
     try:
         await websocket.send_json({"type": "world", "data": await session.run(session.world)})
         await websocket.send_json({"type": "frame", "data": await session.run(session.snapshot)})
-        sender = asyncio.ensure_future(_send_frames(websocket, viewer))
-        reader = asyncio.ensure_future(_read_commands(websocket, session))
+        sender = asyncio.ensure_future(_send_frames(websocket, viewer, asked))
+        reader = asyncio.ensure_future(_read_commands(websocket, session, asked))
         try:
             await asyncio.wait({sender, reader}, return_when=asyncio.FIRST_COMPLETED)
         finally:
@@ -295,15 +307,30 @@ async def stream(websocket: WebSocket, session_id: str) -> None:
         session.unsubscribe(viewer)
 
 
-async def _send_frames(websocket: WebSocket, viewer: Viewer) -> None:
+async def _send_frames(websocket: WebSocket, viewer: Viewer, asked: asyncio.Event | None) -> None:
+    """Send frames as they are made, or one each time a viewer that sets its own pace asks.
+
+    However often such a viewer asks while it waits, it is owed one frame: the latest.
+    """
     while True:
-        await websocket.send_text(await viewer.next())
+        if asked is not None:
+            await asked.wait()
+        message = await viewer.next()
+        if asked is not None:
+            asked.clear()
+        await websocket.send_text(message)
 
 
-async def _read_commands(websocket: WebSocket, session: Session) -> None:
+async def _read_commands(
+    websocket: WebSocket, session: Session, asked: asyncio.Event | None
+) -> None:
     """Apply commands until the viewer leaves. Malformed messages are ignored."""
     while True:
         text = await websocket.receive_text()
+        if text == NEXT:
+            if asked is not None:
+                asked.set()
+            continue
         with contextlib.suppress(ValidationError):
             command = ControlRequest.model_validate_json(text)
             if command.action != "reset":  # a reset needs the checks of the REST route

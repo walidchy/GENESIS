@@ -9,7 +9,9 @@ it is called cheap.
 time of a tick grows in proportion to the population, about 2.7 microseconds per organism
 plus a fixed 0.7 ms, and one process keeps 60 ticks per second up to about 4,000 organisms.
 Two fifths of that time is spent finding neighbours. A browser that draws the 3D scene in
-software slows the engine beside it tenfold, so such a browser is given the flat map.
+software slows the engine beside it tenfold, so such a browser is given the flat map. A page
+that is slower than the stream of frames asks for them one at a time and is sent the latest,
+so it shows a pause in half a second where it took three and a half.
 
 ## What was measured, and on what
 
@@ -163,10 +165,10 @@ built application, measured afterwards with the script below, read 72 to 74 at e
 
 A browser without graphics acceleration (a virtual machine, a remote desktop, acceleration
 turned off in the settings, the Linux runner of continuous integration) still offers WebGL
-and draws it with the processor. The browser tests failed on such a runner, and the reason
-was measured on the laptop by starting the same browser with `--disable-gpu`. The lab at 1440
-by 900, `living-planet` at the highest speed, the scene at its lightest rendering level, on
-mains power:
+and draws it with the processor. The browser tests failed on such a runner, and what such a
+browser costs was measured on the laptop by starting the same browser with `--disable-gpu`.
+The lab at 1440 by 900, `living-planet` at the highest speed, the scene at its lightest
+rendering level, on mains power:
 
 | | Scene, graphics processor | Scene, drawn in software | Flat map, same software browser |
 |---|---|---|---|
@@ -201,6 +203,44 @@ on by itself, one run of twelve seconds read 14 to 32 engine ticks per second wi
 (25 on average, 32 to 39 pictures per second) and 47 to 73 with the flat map (65 on average).
 What takes the difference was not investigated.
 
+## A page slower than the stream
+
+A page that could not keep up with thirty frames a second used to fall behind the engine, and
+to go on falling. The session keeps one frame for each viewer, so that a viewer that reads
+slowly is sent the latest. A browser does not read slowly: it takes every message off the
+socket as it comes and hands them to the page one after another, so the frames the page had
+no time for waited inside the browser, and the page showed each of them in turn.
+
+The page now asks for each frame once it has dealt with the one before, and is sent the
+latest ([decision 0014](../decisions/0014-a-page-asks-for-each-frame.md)). Measured on the
+laptop with the page's processor made six times slower through the browser's developer
+tools, the scene drawn by the graphics processor at 1440 by 900, `living-planet` at the
+highest speed, three runs of twenty seconds each way:
+
+| | Frames sent by the clock | Frames sent when the page asks |
+|---|---|---|
+| Furthest the page was behind the engine | 151, 128, 108 ticks | 23, 25, 28 ticks |
+| Frames the page received | 260, 306, 302 | 148, 113, 197 |
+| Pictures it drew | 100, 117, 110 | 242, 209, 344 |
+| Ticks the engine advanced | 938, 1,049, 931 | 878, 897, 864 |
+| A click on Pause was handled in | 3.1, 3.0, 3.3 s | 2.2, 1.0, 0.5 s |
+| The page then said "paused" after | 3.8, 3.2, 3.7 s | 0.7, 0.4, 0.3 s |
+
+Sent fewer frames, the page draws twice as many pictures: it no longer spends its time
+reading frames it will not show. A page at its real speed loses nothing by asking. One run of
+fifteen seconds each way received 20 frames a second when it asked and 22 by the clock, drew
+31 pictures a second both ways, and said "paused" 47 and 64 ms after the click.
+
+Asking does not make a slow page quick. Made twenty times slower, the page draws about one
+picture a second. In one run it was 27 to 701 ticks behind the engine when it asked, against
+628 to 1,074 and growing by the clock; but a test that plays and pauses a world 25 times
+still waited more than fifteen seconds for one of the pauses to show in three runs out of
+five.
+
+Nor does it help the software browser of the section above, where it is the engine that is
+slow: with the scene forced back into that browser for one run each way, the engine advanced
+72 ticks in 15.7 seconds when the page asked and 65 in 15.6 seconds by the clock.
+
 ## Experiments
 
 A multi-seed experiment runs its worlds in separate worker processes
@@ -214,11 +254,14 @@ reported as performance.
 
 ## What this does not show
 
-- **The browser, beyond two sections.** Only the sea and the sky and the software browser
-  were measured with a page open. Everything else is the engine alone: the renderer and the
-  WebSocket have their own costs, and the simulation rate, the publication rate and the
-  drawing rate are separate
+- **The browser, beyond three sections.** Only the sea and the sky, the software browser and
+  the slow page were measured with a page open. Everything else is the engine alone: the
+  renderer and the WebSocket have their own costs, and the simulation rate, the publication
+  rate and the drawing rate are separate
   ([decision 0005](../decisions/0005-separate-simulation-and-rendering-rates.md)).
+- **A weak machine.** The slow page was made slow with the browser's developer tools, which
+  slow the page's own thread and nothing else. A weak machine also slows the engine, the
+  drawing and the browser's other work.
 - **The runner itself.** The software browser was measured on the laptop, under Windows. On
   the Linux runner only the outcome of the tests is known.
 - **Other machines.** One laptop. A desktop processor or a different NumPy build will differ.
@@ -258,7 +301,11 @@ Whether the engine and the page keep up with each other while a world runs:
 ```powershell
 node scripts/keepup.mjs                    # the browser as it is
 node scripts/keepup.mjs 12 --disable-gpu   # a browser that draws in software
+$env:GENESIS_KEEPUP_SLOW = 6
+node scripts/keepup.mjs 20                 # a page six times slower
+$env:GENESIS_KEEPUP_CLOCK = 1
+node scripts/keepup.mjs 20                 # the same page, with frames sent by the clock
 ```
 
-It prints one row per second, how long a pause takes to show, and which picture of the world
-the browser was given.
+It prints a row about every second, how long a pause takes to show, and which picture of the
+world the browser was given.

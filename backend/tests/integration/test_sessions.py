@@ -194,12 +194,32 @@ def test_running_session_streams_and_stays_responsive(client: TestClient) -> Non
         ws.receive_json()
         ws.send_json({"action": "speed", "speed": 60})
         ws.send_text("{ not json")  # ignored, must not end the stream
+        ws.send_text("next")  # asked by a viewer that never said it sets its own pace: ignored
         ws.send_json({"action": "play"})
         ticks = [ws.receive_json()["data"]["tick"] for _ in range(4)]
         assert ticks == sorted(ticks)
         assert ticks[-1] > ticks[0]
         assert client.get(f"/api/v1/sessions/{sid}").json()["status"] == "running"
     client.post(f"/api/v1/sessions/{sid}/control", json={"action": "pause"})
+
+
+def test_a_viewer_that_sets_its_own_pace_is_sent_a_frame_only_when_it_asks(
+    client: TestClient,
+) -> None:
+    """A browser reads its socket whether or not its page keeps up. A page that asks for each
+    frame is sent the latest when it asks, and none of those it had no time for."""
+    sid = _create(client)["id"]
+    with client.websocket_connect(f"/api/v1/sessions/{sid}/stream?paced=true") as ws:
+        assert ws.receive_json()["type"] == "world"
+        assert ws.receive_json()["data"]["tick"] == 0
+        # It does not answer the first frame yet, as a page busy drawing would not.
+        _steps(client, sid, 5)
+        ws.send_text("next")
+        assert ws.receive_json()["data"]["tick"] == 5
+        # Asked before there is anything new: the next frame goes out as soon as it is made.
+        ws.send_text("next")
+        _steps(client, sid, 1)
+        assert ws.receive_json()["data"]["tick"] == 6
 
 
 def test_a_meteor_sends_the_new_terrain_to_viewers(client: TestClient) -> None:

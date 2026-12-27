@@ -123,8 +123,15 @@ export const api = {
   deleteSession: (id: string) => request<void>(`/sessions/${id}`, { method: 'DELETE' }),
 };
 
-/** WebSocket URL for a session's live stream, on the current origin. */
+/**
+ * WebSocket URL for a session's live stream, on the current origin. The stream is asked to go
+ * at the page's pace: after the first frame the engine sends one only when it is sent
+ * `NEXT_FRAME`, and then the latest.
+ */
 export function streamUrl(id: string): string {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}${API_BASE}/sessions/${id}/stream`;
+  return `${protocol}//${window.location.host}${API_BASE}/sessions/${id}/stream?paced=true`;
 }
+
+/** What the page sends on the stream once it has dealt with a frame and is ready for another. */
+export const NEXT_FRAME = 'next';

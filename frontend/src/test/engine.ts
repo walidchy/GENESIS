@@ -127,8 +127,13 @@ export const sockets: MockSocket[] = [];
 export class MockSocket {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
-  constructor() {
+  /** What the page sent to the engine, oldest first. */
+  readonly sent: string[] = [];
+  constructor(readonly url: string) {
     sockets.push(this);
+  }
+  send(text: string) {
+    this.sent.push(text);
   }
   close() {}
 }

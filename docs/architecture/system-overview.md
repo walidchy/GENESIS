@@ -86,9 +86,13 @@ module of the engine, analysis and experiment packages and fails if one imports 
   running. Ticks are processor work, so they run in a worker thread; everything that touches
   the engine goes through one lock, so an engine is only ever used by one thread at a time
   ([ADR-0011](../decisions/0011-one-thread-per-engine.md)).
-- **Viewers** receive frames over a WebSocket through a queue that holds one frame. A slow
-  viewer misses intermediate frames and always gets the latest one, so nothing queues up. A
-  session pauses when its last viewer leaves, and idle sessions are reclaimed.
+- **Viewers** receive frames over a WebSocket. The session holds one frame for each viewer,
+  so a slow viewer misses the frames in between and gets the latest one; what a frame says
+  only once, a changed terrain and the events that began, is kept until that viewer has been
+  sent it. The lab's page asks for each frame when it has dealt with the one before, because
+  a browser reads its socket whether or not the page keeps up
+  ([ADR-0014](../decisions/0014-a-page-asks-for-each-frame.md)). A session pauses when its
+  last viewer leaves, and idle sessions are reclaimed.
 - **Commands** (play, pause, step, speed, events) arrive over REST or the same WebSocket as
   validated data and are applied between batches of ticks.
 - **The past** of a live session is a `Timeline` of exact snapshots held in memory, at most 48
@@ -107,7 +111,7 @@ module of the engine, analysis and experiment packages and fails if one imports 
 | Clock | Rate | Owner |
 |---|---|---|
 | Simulation ticks | 1 to 480 ticks per second requested; the rate reached is measured and shown | session loop |
-| Frame publication | 30 frames per second | session loop |
+| Frame publication | 30 frames per second at most; fewer to a page that asks for them more slowly | session loop |
 | Rendering | the display's refresh rate, interpolating between frames | browser |
 
 The session loop spends at most 70% of each frame interval on ticks. When the machine cannot
