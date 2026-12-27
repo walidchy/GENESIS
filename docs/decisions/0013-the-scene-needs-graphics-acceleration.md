@@ -30,16 +30,20 @@ What should a browser that draws in software show?
    graphics processor too, but only decides after seconds of the bad experience, and a
    threshold on time misfires on a machine that is briefly busy.
 3. **Ask the browser, before anything is built** — a context requested with
-   `failIfMajorPerformanceCaveat` is refused by a browser that would draw it in software. It
-   is one question with a yes or a no, asked before Three.js is downloaded.
+   `failIfMajorPerformanceCaveat` is refused by a browser whose acceleration is turned off.
+   It is one question with a yes or a no, asked before Three.js is downloaded.
 4. **Let the user choose** — a switch for a mode that the measurement shows to be unusable.
 
 ## Decision
 
 Alternative 3. The page asks once, in `scene/graphics.ts`. With a no it shows the flat map and
-never loads the scene; the renderer asks the same question again when it is built, so a scene
-is never drawn in software. If the browser takes the context away later (a graphics reset),
-the flat map takes over at once and the scene is tried once more a few seconds afterwards.
+never loads the scene. If the browser takes the context away later (a graphics reset), the
+flat map takes over at once and the scene is tried once more a few seconds afterwards.
+
+The browser's yes is not taken alone. Edge started with `--use-angle=swiftshader` grants the
+context and draws it in software, so the page also reads the name of what would draw, and
+counts SwiftShader, Mesa's llvmpipe and softpipe, the Basic Render Driver of Windows and
+Apple's software renderer as a no.
 
 ## Reasons
 
@@ -54,9 +58,11 @@ the flat map takes over at once and the scene is tried once more a few seconds a
 - A graphics processor that is real but slow still gets the scene. The rendering levels are
   what answers that case.
 - Nobody can ask for the scene in a software browser, not even to look at it once.
+- A software renderer under a name the page does not know is given the scene.
 - The runner of continuous integration has no graphics processor, so the browser tests there
-  exercise the flat map. The scene is exercised by the same suite on a machine with
-  acceleration, and `GENESIS_E2E_SOFTWARE=1` shows at a desk what the runner sees.
+  are started with `GENESIS_E2E_SOFTWARE=1` and exercise the flat map, with one test that the
+  flat map is what such a browser gets. The scene is exercised by the same suite on a machine
+  with acceleration, and the same variable shows at a desk what the runner sees.
 
 ## Reconsider when
 
