@@ -2,77 +2,131 @@
   <img src="assets/brand/genesis-logo-dark.svg" alt="GENESIS" width="420" />
 </p>
 
-<p align="center"><strong>An interactive artificial life laboratory — evolving organisms, neural controllers and reproducible experiments.</strong></p>
+<p align="center"><strong>An artificial life laboratory: digital organisms that evolve, learn and remember, and the tools to run experiments on them.</strong></p>
 
-GENESIS simulates autonomous digital organisms that live in a 2D ecosystem. Each organism has a
-heritable genome, a sensory system, an energy budget and a controller (rule-based or a small
-neural network whose weights are part of the genome). Organisms forage, compete, reproduce with
-mutation and die; populations adapt — or go extinct — under the pressure of their environment.
+GENESIS simulates a population of digital organisms in a two-dimensional world. Each organism
+has eleven heritable genes, eight senses, an energy budget and a controller that turns what it
+senses into movement. Organisms forage, hunt, reproduce with mutation, age and die. Nothing
+tells them how to behave and no score rewards them: an organism that survives long enough to
+reproduce passes its genome on, and that is the only selection there is.
 
-> GENESIS does not create life or conscious entities. Organisms are simplified computational
-> models inspired by living systems; every observed behaviour comes from implemented rules.
+Around the engine is a laboratory. You can watch a world live, open any organism and read its
+genome, its senses and what it remembers, go back to a past moment and branch a different
+history from it, and design an experiment that runs on several seeds and is read with
+inferential statistics.
+
+> GENESIS does not create life or conscious entities. An organism here is a row of numbers
+> that a few rules update. Every behaviour on screen comes from those rules, and every figure
+> comes from the simulation.
 
 <p align="center">
-  <img src="docs/screenshots/hero-first-life.png" alt="A live GENESIS simulation: organisms foraging across a biome world" width="860" />
-  <br/>
-  <em>A live run — organisms (coloured by energy) cluster on food patches and avoid obstacles. Nothing here is scripted; the clustering is foraging under the rules.</em>
+  <img src="docs/screenshots/landing.png" alt="The home page: the title over a world that is a real run, with its tick, its living, its births and its deaths in the sentence below" width="900" />
 </p>
 
-## What works today
+## What you can do with it
 
-- A **deterministic engine** (same seed ⇒ identical state hash): procedural biomes, a regrowing
-  food field, metabolism, sensing, aging and death with recorded causes.
-- **Genetics & evolution**: heritable genomes, mutation, asexual reproduction with a population
-  cap, lineage tracking and three diversity metrics.
-- **Neural minds**: a batched per-organism MLP whose weights are inherited and mutated, so brains
-  evolve across generations.
-- A **live browser laboratory**: pick one of ten presets, play/pause/step, change speed, and watch
-  population, births, deaths, generations and diversity update in real time over a WebSocket.
-- A **headless CLI** for reproducible runs without a browser.
+### Watch a world live
 
-Still to come (see [`ROADMAP.md`](ROADMAP.md)): run snapshots & replay, multi-seed statistics
-validated against SciPy, a premium WebGL view, and within-lifetime learning.
+<p align="center">
+  <img src="docs/screenshots/lab.png" alt="The live laboratory: a 3D world of organisms with the world's vital figures beside it and the population over time below" width="900" />
+</p>
 
-## Status
+Eighteen preset worlds, each built around a question: a balanced world, scarcity, hunters and
+grazers, a long drought, a mass extinction, brains that start random, organisms that learn
+during life. Play, pause, step one tick at a time, change the speed (the page shows the speed
+the machine really reaches), colour the organisms by species, energy, diet, health,
+generation or memory, and cause a drought, a bloom, a heatwave, a cold snap, a meteor or a
+migration yourself.
 
-Active development — Milestones 0–2 complete and Milestone 3 (neural) core complete. See
-[`PROJECT_STATUS.md`](PROJECT_STATUS.md) for verified results and measured performance, and
-[`ROADMAP.md`](ROADMAP.md) for the full milestone checklist.
+The world is drawn in 3D with Three.js. A browser without graphics acceleration is given the
+same laboratory on a flat map, with the same colours, selection and events: drawn in software,
+the 3D scene slows the engine beside it tenfold.
 
-## Architecture
+<p align="center">
+  <img src="docs/screenshots/flat-map.png" alt="The flat map: the same world and instruments, drawn in two dimensions" width="900" />
+</p>
 
-A modular monolith: a Python backend owns the authoritative, deterministic simulation; a React
-application renders it. The engine never imports the web stack and runs headless.
+### Open an organism
 
-```mermaid
-flowchart LR
-    Browser -- REST --> API[FastAPI]
-    Browser -- WebSocket frames --> RT[Live sessions]
-    API --> Engine[Simulation engine<br/>NumPy, structure of arrays]
-    RT --> Engine
-    API --> DB[(SQLite / PostgreSQL)]
-    CLI[Headless CLI] --> Engine
-```
+<p align="center">
+  <img src="docs/screenshots/organism.png" alt="The organism inspector: body, genome, senses and the places one organism remembers" width="900" />
+</p>
 
-Details: [`docs/architecture`](docs/architecture/README.md) ·
-decisions: [`docs/decisions`](docs/decisions/README.md).
+Click an organism, or step through the living with N and P. The inspector shows its body, its
+genes next to the population's mean, what it sensed in its latest tick and what it did, its
+ancestors and how many children it has. For an organism with a neural controller it shows the
+activations of its network; for a learner, the values it compared; for an organism that
+remembers, the places it holds and how strong each memory still is. All of it is read from the
+engine at that tick.
 
-## Technology
+### Follow the species
 
-| Layer | Stack |
+<p align="center">
+  <img src="docs/screenshots/tree-of-life.png" alt="The tree of life: simulated species branching over time" width="900" />
+</p>
+
+Genomes that drift far enough from the rest are counted as a new simulated species. The tree
+shows when each one split off, how many of its members are alive, and which have died out.
+Reproduction here is asexual, so this describes divergence; it is not the biological notion of
+a species.
+
+### Go back and branch
+
+<p align="center">
+  <img src="docs/screenshots/timelines.png" alt="Two timelines: the original run and a branch that started with a drought" width="900" />
+</p>
+
+A run keeps a keyframe every 100 ticks. Pick any past moment and branch a new timeline from
+it, unchanged or starting with an event. The engine rebuilds that exact moment by replaying
+from the nearest keyframe; the original is never touched and stays one click away. A branch
+that changes nothing repeats the original number for number, which is tested. The current
+moment can also be saved to a file and opened again later.
+
+### Run an experiment
+
+<p align="center">
+  <img src="docs/screenshots/experiment-design.png" alt="The experiment designer: a question, a hypothesis, the parameter to vary, its conditions, the seeds and the primary outcome" width="900" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/experiment-result.png" alt="An experiment's result: the mean population per condition with confidence intervals, every run as a point, and the statistical reading" width="900" />
+</p>
+
+State a question and a hypothesis, choose a parameter to vary and the conditions to compare,
+the seeds, the length of a run and one primary outcome. Every (condition, seed) cell is one
+independent world, run headless in a worker process. The result page compares the conditions
+with a test chosen from the design (Welch's t-test or Welch's ANOVA, with a rank-based test as
+a check and Holm's correction for the pairs), gives effect sizes and confidence intervals, and
+warns when the population cap decided the outcome instead of the parameter. Runs are the units
+of every test: ticks and organisms of one run are correlated and are never counted as
+observations.
+
+Results can be exported as CSV (one row per run, with the hash of the state each run ended
+in), as JSON, and as a printable report. The statistics are written in this repository on
+NumPy and checked against SciPy in the test suite.
+
+## What has been measured
+
+Twelve experiment designs were run in this repository and written up, from their stored
+results, in seven notes. Three designs came out as predicted without reservation. The rest
+failed, held in part or stayed open, and are reported the same way.
+
+| Question | What was found |
 |---|---|
-| Engine | Python 3.11+, NumPy (vectorized structure-of-arrays), Pydantic configs |
-| API | FastAPI, WebSockets, SQLAlchemy 2, Alembic, SQLite (default) or PostgreSQL |
-| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, React Router, Canvas 2D rendering |
-| Quality | pytest + Hypothesis, Ruff, Vitest + Testing Library, ESLint, Prettier, Playwright, GitHub Actions |
+| Does a richer food supply carry a larger population? | Yes, almost in proportion. |
+| Does it matter how organisms decide? | Prediction failed: random, rule-based and neural populations were not shown to differ in size. |
+| Does digestion time decide whether hunters and grazers coexist? | Partly. Fast digestion empties the world of grazers and the hunters then live on plants, which was not predicted. |
+| Does the mutation rate change how a population comes through a drought? | Weakly: a very high rate cost about 9% of the population. |
+| Is a population better off when its members learn during life? | Not shown. Learning with nothing inherited did clearly worse. |
+| Does paying for a long potential life make lifespans evolve shorter? | Yes, at each step of the cost. |
+| What is a memory of places worth? | A remembering line takes over from one that does not; a whole population that remembers was not shown to be larger. |
 
-Runs on an ordinary laptop (developed on an Intel i5-12th gen, 16 GB RAM, no dedicated GPU).
-No paid APIs, cloud services or GPUs are required. A WebGL/Three.js renderer is on the roadmap;
-the current visualization is dependency-free Canvas 2D.
+The notes, the per-run tables and a script that makes any run again and compares its hash
+with the published one are in [`docs/research`](docs/research/README.md).
 
-## Installation (Windows)
+## Getting started (Windows)
 
-Prerequisites: **Python 3.11+** and **Node.js 20+**.
+You need **Python 3.11 or later** and **Node.js 20 or later**.
 
 ```powershell
 git clone https://github.com/walidchy/GENESIS.git
@@ -80,62 +134,102 @@ cd GENESIS
 .\Start-GENESIS.bat
 ```
 
-The launcher checks your tools and ports, offers to install missing dependencies (it asks
-first), starts the backend (`http://127.0.0.1:8000`) and the frontend
-(`http://127.0.0.1:5173`) and opens the browser. Options: `-Production` (single port, built
-frontend), `-CheckOnly` (verify without starting), `-BackendPort`, `-FrontendPort`.
+The launcher checks your tools and ports, asks before it installs anything, starts the API on
+`http://127.0.0.1:8000` and the interface on `http://127.0.0.1:5173`, and opens the browser.
+`-Production` builds the interface and serves everything from one port; `-CheckOnly` verifies
+the setup and starts nothing. No administrator rights are needed.
 
-Manual setup:
+By hand:
 
 ```powershell
-# backend
+# the API
 cd backend
 py -3.13 -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
-# frontend (second terminal)
+# the interface, in a second terminal
 cd frontend
 npm install
 npm run dev
 ```
 
-Configuration is optional: copy [`.env.example`](.env.example) to `.env` to change ports,
-the database (PostgreSQL supported) or resource limits. The API binds to `127.0.0.1` only.
+Configuration is optional. Copy [`.env.example`](.env.example) to `.env` to change ports, the
+database (SQLite by default, PostgreSQL through a URL) or the resource limits. The API listens
+on `127.0.0.1` only.
 
-## Testing
+## Without a browser
 
-```powershell
-cd backend;  .\.venv\Scripts\python -m pytest -q; .\.venv\Scripts\python -m ruff check .
-cd frontend; npm run lint; npm run typecheck; npm run test; npm run build
-```
-
-CI runs the same checks on every push ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
-
-## Experiment presets
-
-Ten curated worlds, each posing a question answered by the run rather than by a script:
-
-| `neural-minds` | `harsh-climate` | `archipelago` |
-|---|---|---|
-| ![neural minds](docs/screenshots/neural-minds.png) | ![harsh climate](docs/screenshots/harsh-climate.png) | ![archipelago](docs/screenshots/archipelago.png) |
-| Random brains, selected over generations | A temperature gradient across biome bands | Obstacles fragment the population |
-
-Run any preset headless, fully reproducible:
+The engine runs headless, and everything the interface does to it is available from Python
+and from the command line.
 
 ```powershell
 cd backend
-.\.venv\Scripts\python -m app.cli run --preset neural-minds --ticks 2000 --seed 42
+.\.venv\Scripts\python -m app.cli presets
+.\.venv\Scripts\python -m app.cli run --preset predator-prey --ticks 2000 --seed 7
+.\.venv\Scripts\python -m app.cli experiment ..\experiments\food-supply.json
 ```
 
-## Scientific limitations
+The twelve designs in [`experiments/`](experiments/README.md) are the ones behind the research
+notes, and a starting point for your own.
 
-- Organisms, traits and energy units are abstractions; parameters are simulation choices,
-  not biological measurements.
-- Determinism is guaranteed for the same seed, configuration, event sequence, platform and
-  NumPy version; other platforms may differ in floating-point rounding.
-- Evolution is not guaranteed to improve anything. Extinction and negative results are valid
-  outcomes; conclusions require multiple independent seeds.
+## How it is built
+
+A Python engine owns the simulation; a React application draws what the engine reports. The
+engine packages import NumPy, Pydantic and the standard library and nothing else, which a test
+enforces, so the engine runs and is tested without the web stack.
+
+```mermaid
+flowchart LR
+    Browser -- REST --> API[FastAPI]
+    Browser -- WebSocket frames --> Live[Live sessions<br/>one thread per engine]
+    API --> Jobs[Experiment runs<br/>worker processes]
+    API --> DB[(SQLite or PostgreSQL)]
+    Live --> Engine[Simulation engine<br/>NumPy, structure of arrays]
+    Jobs --> Engine
+    CLI[Command line] --> Engine
+```
+
+| Layer | Built with |
+|---|---|
+| Engine | Python 3.11+, NumPy, Pydantic |
+| API | FastAPI, WebSockets, SQLAlchemy 2, Alembic |
+| Interface | React 19, TypeScript (strict), Vite, Tailwind CSS 4, Three.js |
+| Checks | pytest, Hypothesis, SciPy as the reference for the statistics, Ruff, Vitest, ESLint, Prettier, Playwright, GitHub Actions |
+
+It was built and measured on a laptop: Intel Core i5 (12th generation), 16 GB of RAM, no
+dedicated GPU. No paid service, cloud or GPU is needed. The engine alone runs the preset
+worlds at 200 to 730 ticks per second there; the conditions of that measurement are in
+[`docs/research/performance.md`](docs/research/performance.md).
+
+More: [architecture](docs/architecture/README.md) · [algorithms](docs/algorithms/README.md) ·
+[decisions](docs/decisions/README.md) · [roadmap](ROADMAP.md) · [status](PROJECT_STATUS.md) ·
+[changelog](CHANGELOG.md).
+
+## Tests
+
+```powershell
+cd backend;  .\.venv\Scripts\python -m pytest -q; .\.venv\Scripts\python -m ruff check .
+cd frontend; npm run lint; npm run typecheck; npm run test
+cd frontend; npm run e2e      # builds the interface and drives the whole application in a browser
+```
+
+The browser tests start their own API on port 8791 with an empty data folder, so they do not
+touch a running instance or its database. On Windows they use the installed Edge. They expect
+the 3D scene; on a machine without graphics acceleration set `GENESIS_E2E_SOFTWARE=1` and they
+expect the flat map, as they do in continuous integration. What was run, when, and with what
+result is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+
+## Limits
+
+- Organisms, traits and energy are abstractions. The parameters are choices of the model, not
+  measurements of anything living.
+- A run is reproducible for the same seed, configuration, events, platform and NumPy version.
+  On another platform the last digit of a floating-point operation may differ.
+- Evolution here is not guaranteed to improve anything. Populations go extinct, and
+  predictions fail; both are results.
+- Not built yet: signals between organisms, disease, sexual reproduction, and comparing two
+  organisms side by side. The [roadmap](ROADMAP.md) lists what is done and what is not.
 
 ## License
 

@@ -1,107 +1,85 @@
-# Project Status
+# Project status
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-27._
 
-## Current milestone
+What is built is listed in [`ROADMAP.md`](ROADMAP.md) and what changed in
+[`CHANGELOG.md`](CHANGELOG.md). This file holds the evidence: which checks were executed, on
+what, with what result, and what was not verified.
 
-**Milestone 3 — Neural minds (core complete).** Milestones 0–2 are complete, and the live
-browser laboratory is shipped: organisms sense, act, forage, reproduce, mutate, age and die,
-and a neuroevolution path lets heritable MLP brains drive behaviour — all streamed to a React
-client in real time. Everything visible emerges from the engine rules; nothing is scripted.
+## Checks executed
 
-## Completed features
+All on the target laptop (Windows 11, Intel Core i5 12th gen, 16 GB, no dedicated GPU), on
+2026-12-27, on the code as committed that day.
 
-### Milestone 0 — foundation (verified)
-- Standalone git repository, conventions, MIT license, CI workflow.
-- Backend: FastAPI app factory, environment settings (`GENESIS_*`), consistent error envelope,
-  `GET /api/v1/health` with database status, SQLAlchemy + Alembic (SQLite default, PostgreSQL
-  via URL), automatic migrations on startup, safe static serving of the built frontend.
-- Engine groundwork: validated `SimulationConfig`, named PCG64 random streams, toroidal/closed
-  geometry, vectorized spatial hash grid.
-- Frontend: Vite + React 19 + strict TypeScript + Tailwind 4, design system, typed API client,
-  routing, branded landing page.
-
-### Milestone 1 — Living world (verified)
-- **Environment** (`app/environment`): procedural value-noise terrain classified into biomes
-  (Whittaker-style temperature/moisture table), a temperature field, scattered obstacles, and a
-  logistic, fertility-weighted `FoodField` that regrows toward a per-cell carrying capacity.
-- **Organisms** (`app/organisms`): a structure-of-arrays `Population` (no per-organism objects);
-  pure-function `physiology` (maintenance, movement and thermal energy costs, damage, health
-  regen); eight normalized `sensors` computed through the spatial grid.
-- **Simulation** (`app/simulation`): a deterministic fixed-timestep `Engine` with a ten-phase
-  `step()` and a platform-stable `state_hash()`; ten curated experiment presets; compact JSON
-  frames for streaming; a headless CLI (`python -m app.cli run`).
-
-### Milestone 2 — Genetics & reproduction (verified)
-- **Genetics** (`app/genetics`): a gene registry derived from founder-trait bounds, genome
-  expression, founder sampling and Gaussian mutation.
-- **Evolution** (`app/evolution`): asexual reproduction with mutation; offspring inherit a
-  mutated genome and (for neural controllers) mutated weights; a hard population cap that blocks
-  new births rather than culling the living. Selection is indirect — survivors reproduce.
-- **Analytics** (`app/analytics`): population metrics with three diversity measures
-  (trait variance, mean pairwise genome distance, lineage count).
-
-### Milestone 3 — Neural minds (core complete, verified)
-- **Neural** (`app/neural`): a batched per-organism MLP (vectorized with `einsum`), configurable
-  `Architecture`, weight init, forward pass, activations and weight mutation.
-- **Controllers** (`app/organisms/controllers`): Random, Rule and Neural strategies behind one
-  interface; neural brains map the eight senses to three actions (turn, throttle, eat).
-- Confirmed in a running `neural-minds` session: population thrives, generations advance and the
-  reported controller is `neural`.
-
-### Live laboratory (verified)
-- **API + realtime** (`app/api`, `app/realtime`): a `SessionManager`/`Session` layer; REST for
-  presets, create, inspect, world, frame, control (play/pause/step/speed/reset) and delete; a
-  WebSocket stream with latest-frame backpressure (a slow viewer only ever misses intermediate
-  frames). A session pauses when its last viewer leaves and idle sessions are reclaimed, so
-  closed tabs neither pin the CPU nor accumulate.
-- **Frontend** (`frontend/src/features/world`): a Canvas 2D renderer reading the latest frame on
-  its own animation loop, a live metrics panel, preset switching and run controls. Metrics are
-  throttled into React state so the page never re-renders per frame.
-
-## Verified test results (executed 2026-12-24)
-
-| Suite | Command | Result |
+| Check | Command | Result |
 |---|---|---|
-| Backend | `python -m pytest -q` | 181 passed |
-| Backend lint | `ruff check .` + `ruff format --check .` | clean |
-| Frontend | `npm run test` | 21 passed |
-| Frontend static checks | `tsc -b --noEmit`, `eslint .`, `prettier --check .` | clean |
+| Backend tests | `python -m pytest -q` | 646 passed in 3 min 25 s |
+| Backend lint and format | `ruff check .`, `ruff format --check .` | clean |
+| Frontend format, types, lint | `prettier --check .`, `tsc -b --noEmit`, `eslint .` | clean |
+| Frontend unit tests | `npm run test` | 187 passed in 27 files |
 | Frontend build | `npm run build` | succeeds |
-| Determinism | same config + seed ⇒ identical `state_hash()` after 300 ticks | holds |
-| Architecture boundary | `tests/unit/test_architecture.py` (AST scan) | engine packages import no web/persistence modules |
-| End-to-end | backend serving the built frontend, Playwright | live simulation runs: `first-life` reaches ~1,400 organisms, births/deaths/generations advance, five presets render distinct worlds |
+| Browser tests, with the graphics card | `npm run e2e` | 16 passed, 1 skipped (the software-only test) |
+| Browser tests, without acceleration | `GENESIS_E2E_SOFTWARE=1`, same build | 16 passed, 1 skipped (the lost-context test) |
+| Continuous integration | GitHub Actions on `main` | all four jobs green: Python 3.11, Python 3.13, frontend, browser tests on Linux |
 
-## Measured performance
+The backend was last changed in the commit the 646 tests ran on. The browser tests start
+their own engine on port 8791 with an empty data folder.
 
-Measured on a **2-core cloud Linux VM** (not the target Windows machine), headless
-engine, `first-life`:
+## The audit of 2026-12-27
 
-| Population (mean) | Throughput |
+Every page (home, lab, a running lab, the tree of life, an organism, the shortcut list, the
+experiment designer, a result, an unknown address) was opened at 390, 820, 1440 and 2560
+pixels wide and photographed; the pages were walked with the Tab key alone, opened with the
+engine stopped, and the designer was given numbers it does not allow.
+
+No page overflowed at any width and none wrote an error to the console. What was found, and
+fixed the same day:
+
+| Found | Now |
 |---|---|
-| ~400 organisms | ~311 ticks/s |
-| ~1,000 organisms | ~113 ticks/s |
+| Three frames for four pages: the experiments page had a bar of its own and the unknown address none | One header on every page that is not the lab |
+| Two visual voices: tracked monospace capitals, monospace figures, twelve hand-written text sizes down to 8 px, a glow, blurred panels | One set of tokens; nothing under 10 px; no glow, no blur |
+| With the engine stopped, the lab showed nine figures at zero and buttons that did nothing | A page that says so, with a way to try again; the same words on every page |
+| One click deleted an experiment and all its runs | Asked first, in place |
+| `-3` seeds gave "-6 runs, 0 ticks in total" | The field is marked and no total is shown |
+| A line of the tree of life crossed the name of a species | Lines are drawn under the names |
+| The first label of a strip plot read ",250" | It has room |
+| The flat map drew 60 pictures a second with the world paused | It draws when the picture would differ: 0 paused, 21.5 running (measured) |
+| Seven links named "Read the note", five header links before any content | Each link names its note; a link skips the header |
+| A slow page fell behind the engine by up to 151 ticks | The page asks for each frame and gets the latest (decision 0014) |
 
-Throughput scales with population (neighbour queries dominate). The browser streams at 30 fps and
-steps up to 240 ticks/s, so the loop stays comfortably real-time at the sizes above. The target
-machine (Windows, i5 12th gen, 16 GB, no GPU) is not profiled here; re-measure there before
-quoting numbers for it.
+Every interactive element reached by Tab shows a focus ring. Measurements are in
+[`docs/research/performance.md`](docs/research/performance.md).
 
-## Known limitations / not yet built
+## Not verified
 
-- **No run persistence.** Sessions are in-memory; there is no snapshot save/load of a live run
-  yet (planned, versioned `.npz` + JSON header — Milestone 5). The DB layer is used for app data,
-  not simulation history.
-- **No inferential statistics.** Diversity and population metrics are computed, but multi-seed
-  comparisons with SciPy-validated tests are future work (Milestone 6).
-- **Visualization is Canvas 2D.** A premium Three.js/WebGL view is roadmap (Milestone 4).
-- **No individual learning.** Only evolution (across generations) is implemented; within-lifetime
-  learning is future work (Milestone 8). Replay and timeline branching are Milestone 9.
-- **PostgreSQL** is implemented via SQLAlchemy URLs but verified only against SQLite here.
+- **PostgreSQL.** The database is reached through a URL and SQLAlchemy; only SQLite was run.
+- **A real phone.** The narrow layouts were checked in a desktop browser at 390 pixels.
+  Touch on the 3D view (orbit with one finger, zoom with two) was not tried on a device.
+  To check: build the interface (`npm run build` in `frontend/`), start the engine by hand
+  with `--host 0.0.0.0` in place of `127.0.0.1`, open `http://<address of the laptop>:8000/`
+  from a phone on the same network, then orbit, select and step a world. The launcher
+  listens on `127.0.0.1` only, on purpose; stop the hand-started engine afterwards.
+- **A screen reader.** Roles and names are asserted by the tests; no screen reader was run.
+- **Other platforms.** CI runs the tests on Linux. macOS was not tried, and a state hash is
+  only promised for one platform and NumPy version.
+- **A second machine.** Every performance figure comes from one laptop.
 
-## Next recommended tasks
+## Known limits
 
-1. Snapshot format (`.npz` + JSON header, `allow_pickle=False`) with save/load and a short
-   determinism-after-reload test.
-2. Multi-seed experiment runner and SciPy-validated summary statistics.
-3. Optional Three.js renderer behind the same frame stream, with a Canvas 2D fallback.
+- A page six times slower than the laptop keeps up; at twenty times slower it draws about one
+  picture a second and a click can wait more than fifteen seconds.
+- The 3D scene costs the engine beside it throughput even with acceleration (25 against 65
+  ticks per second in one run); what takes the difference was not investigated.
+- Space pressed twice before a frame arrives asks to play twice. The page shows the engine's
+  state, so it does not guess the second press.
+- A software renderer under a name the page does not know is given the 3D scene.
+- Not built: signals between organisms, disease, sexual reproduction, comparing two
+  organisms. The roadmap gives the order.
+
+## Next
+
+1. Signals between organisms, with a cost, a range and an experiment that measures them.
+2. Two timelines side by side, and inspecting a past moment without branching from it.
+3. A release: a version number, PostgreSQL against a real server, the engine on a second
+   machine, a screen-reader pass.
