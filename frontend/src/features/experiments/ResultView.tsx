@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { buttonClass } from '../../components/ui/buttonClass';
 import { usePolling } from '../../hooks/usePolling';
 import { experimentsApi } from '../../services/experiments';
 import type { Assumption, Band, ExperimentDetail, TestResult } from '../../types/experiments';
@@ -40,7 +41,7 @@ const ASSUMPTION_TONE: Record<Assumption['status'], 'neutral' | 'moss' | 'ember'
   'not required': 'neutral',
 };
 const SELECT =
-  'h-9 rounded-md border border-abyss-500 bg-abyss-800 px-2 text-sm text-mist-50 focus:border-lumen-500 focus:outline-none';
+  'h-9 rounded-md border border-abyss-500 bg-abyss-800 px-2 text-sm text-mist-50 hover:border-abyss-400';
 
 function testLine(test: TestResult): string {
   const df = test.df.length ? `(${test.df.map((d) => formatValue(d)).join(', ')})` : '';
@@ -256,7 +257,7 @@ export function ResultView({
               <h3 className="section-title">What the runs show</h3>
               <p className="text-base leading-relaxed text-mist-50">{comparison.interpretation}</p>
               {comparison.cautions.length > 0 && (
-                <ul className="space-y-1.5 border-l-2 border-ember-500/70 pl-3 text-sm text-ember-300">
+                <ul className="space-y-1.5 rounded-md border border-ember-500/40 bg-ember-500/10 px-3.5 py-2.5 text-sm text-ember-300">
                   {comparison.cautions.map((caution) => (
                     <li key={caution}>{caution}</li>
                   ))}
@@ -498,7 +499,7 @@ export function ResultView({
             </p>
             <div className="flex flex-wrap gap-2">
               <a
-                className="inline-flex h-8 items-center rounded-md border border-lumen-500/60 bg-lumen-500/10 px-2.5 text-xs text-lumen-200 hover:bg-lumen-500/20"
+                className={buttonClass('secondary', 'sm')}
                 href={experimentsApi.reportUrl(detail.id, alpha, paired && pairable)}
                 target="_blank"
                 rel="noreferrer"
@@ -506,14 +507,14 @@ export function ResultView({
                 Printable report
               </a>
               <a
-                className="inline-flex h-8 items-center rounded-md border border-abyss-500 bg-abyss-800/80 px-2.5 text-xs text-mist-100 hover:border-lumen-500/60 hover:text-lumen-200"
+                className={buttonClass('secondary', 'sm')}
                 href={experimentsApi.exportUrl(detail.id, 'csv')}
                 download
               >
                 One row per run (CSV)
               </a>
               <a
-                className="inline-flex h-8 items-center rounded-md border border-abyss-500 bg-abyss-800/80 px-2.5 text-xs text-mist-100 hover:border-lumen-500/60 hover:text-lumen-200"
+                className={buttonClass('secondary', 'sm')}
                 href={experimentsApi.exportUrl(detail.id, 'json')}
                 download
               >
