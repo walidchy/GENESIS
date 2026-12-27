@@ -290,6 +290,22 @@ describe('ExperimentsPage', () => {
     });
   });
 
+  it('marks a number that is not allowed and works out no total from it', async () => {
+    stubApi([]);
+    renderPage();
+    await screen.findByRole('option', { name: 'Mean population' });
+    expect(screen.getByText(/2 conditions × 8 seeds = 16 runs/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Seeds per condition'), { target: { value: '-3' } });
+    expect(screen.queryByText(/seeds = /)).toBeNull();
+    // Nothing is marked before the design has been sent once.
+    expect(screen.getByLabelText('Seeds per condition')).not.toBeInvalid();
+    fireEvent.click(screen.getByRole('button', { name: 'Run the experiment' }));
+    expect(await screen.findByText('Use between 2 and 64 seeds per condition.')).toBeVisible();
+    expect(screen.getByLabelText('Seeds per condition')).toBeInvalid();
+    expect(screen.getByLabelText('Ticks per run')).not.toBeInvalid();
+  });
+
   it('shows a finished experiment with its interpretation and cautions', async () => {
     stubApi([BRIEF]);
     renderPage();

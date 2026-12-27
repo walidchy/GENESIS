@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
+import { CloseIcon } from '../../components/ui/icons';
 import { api, ApiError } from '../../services/api';
 import { experimentsApi } from '../../services/experiments';
 import type { Preset } from '../../types/api';
@@ -17,7 +18,7 @@ import {
 } from './design';
 
 const FIELD =
-  'w-full rounded-md border border-abyss-500 bg-abyss-800 px-2.5 text-sm text-mist-50 placeholder:text-mist-400 hover:border-abyss-400';
+  'w-full rounded-md border border-abyss-500 bg-abyss-800 px-2.5 text-sm text-mist-50 placeholder:text-mist-400 hover:border-abyss-400 aria-invalid:border-alarm-500';
 const LABEL = 'mb-1 block text-xs font-medium text-mist-200';
 
 function starterLevels(parameter: Parameter): string[] {
@@ -251,10 +252,10 @@ export function Designer({
                       <button
                         type="button"
                         aria-label={`Remove condition ${i + 1}`}
-                        className="px-1 text-mist-400 hover:text-alarm-400"
+                        className="grid size-7 shrink-0 place-items-center rounded-md text-mist-400 transition hover:bg-abyss-700 hover:text-alarm-400 active:scale-[0.97]"
                         onClick={() => set({ levels: draft.levels.filter((_, k) => k !== i) })}
                       >
-                        ×
+                        <CloseIcon />
                       </button>
                     )}
                   </div>
@@ -292,6 +293,7 @@ export function Designer({
               <input
                 id={`x-${key}`}
                 type="number"
+                aria-invalid={tried && check.invalid[key]}
                 className={`${FIELD} h-10`}
                 value={Number.isFinite(draft[key]) ? draft[key] : ''}
                 onChange={(event) => set({ [key]: event.target.valueAsNumber })}
@@ -347,10 +349,13 @@ export function Designer({
       </section>
 
       <footer className="space-y-3 border-t border-abyss-600/60 pt-5">
-        <p className="text-xs text-mist-300">
-          {draft.levels.length} conditions × {draft.replicates || 0} seeds = {check.runs || 0} runs,{' '}
-          {(check.totalTicks || 0).toLocaleString('en')} ticks in total
-        </p>
+        {/* A total worked out from a number that is not allowed would only be another wrong number. */}
+        {!check.invalid.replicates && !check.invalid.ticks && (
+          <p className="text-xs text-mist-300">
+            {draft.levels.length} conditions × {draft.replicates} seeds = {check.runs} runs,{' '}
+            {check.totalTicks.toLocaleString('en')} ticks in total
+          </p>
+        )}
         {tried && check.problems.length > 0 && (
           <ul role="alert" className="space-y-1 text-sm text-alarm-400">
             {check.problems.map((problem) => (

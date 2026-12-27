@@ -111,6 +111,7 @@ describe('checkDraft', () => {
       'Use between 2 and 64 seeds per condition.',
       'A run lasts between 10 and 100,000 ticks.',
     ]);
+    expect(check.invalid).toEqual({ replicates: true, ticks: true, firstSeed: false });
   });
 
   it('keeps the whole design under the tick budget', () => {

@@ -98,6 +98,8 @@ export interface DraftCheck {
   levelErrors: (string | null)[];
   /** Problems with the design as a whole. */
   problems: string[];
+  /** Which of the three numbers of the design a problem is about. */
+  invalid: Record<'replicates' | 'firstSeed' | 'ticks', boolean>;
   runs: number;
   totalTicks: number;
 }
@@ -119,23 +121,29 @@ export function checkDraft(draft: Draft, parameter: Parameter | undefined): Draf
   if (draft.name.trim() === '') problems.push('Give the experiment a name.');
   if (draft.question.trim() === '') problems.push('State the question the experiment asks.');
   if (draft.levels.length < 2) problems.push('Compare at least two conditions.');
-  if (!Number.isInteger(draft.replicates) || draft.replicates < 2 || draft.replicates > MAX_SEEDS)
-    problems.push(`Use between 2 and ${MAX_SEEDS} seeds per condition.`);
-  if (!Number.isInteger(draft.ticks) || draft.ticks < 10 || draft.ticks > 100_000)
-    problems.push('A run lasts between 10 and 100,000 ticks.');
-  if (!Number.isInteger(draft.firstSeed) || draft.firstSeed < 0)
-    problems.push('The first seed is a whole number from 0.');
+  const invalid = {
+    replicates:
+      !Number.isInteger(draft.replicates) || draft.replicates < 2 || draft.replicates > MAX_SEEDS,
+    ticks: !Number.isInteger(draft.ticks) || draft.ticks < 10 || draft.ticks > 100_000,
+    firstSeed: !Number.isInteger(draft.firstSeed) || draft.firstSeed < 0,
+  };
+  if (invalid.replicates) problems.push(`Use between 2 and ${MAX_SEEDS} seeds per condition.`);
+  if (invalid.ticks) problems.push('A run lasts between 10 and 100,000 ticks.');
+  if (invalid.firstSeed) problems.push('The first seed is a whole number from 0.');
   if (totalTicks > MAX_TOTAL_TICKS)
     problems.push(
       `${totalTicks.toLocaleString('en')} ticks in total is over the limit of ` +
         `${MAX_TOTAL_TICKS.toLocaleString('en')}: use fewer seeds or shorter runs.`,
     );
   const valid = problems.length === 0 && levelErrors.every((error) => error === null);
-  if (!valid || !parameter) return { spec: null, levelErrors, problems, runs, totalTicks };
+  if (!valid || !parameter) {
+    return { spec: null, levelErrors, problems, invalid, runs, totalTicks };
+  }
   const name = parameterName(parameter.path);
   return {
     levelErrors,
     problems,
+    invalid,
     runs,
     totalTicks,
     spec: {

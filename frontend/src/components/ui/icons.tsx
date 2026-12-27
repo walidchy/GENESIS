@@ -23,6 +23,7 @@ function icon(children: ReactNode) {
 
 export const PlayIcon = icon(<path d="M6 4l10 6-10 6z" fill="currentColor" />);
 export const PauseIcon = icon(<path d="M7 4v12M13 4v12" strokeWidth="2.6" />);
+export const CloseIcon = icon(<path d="M5.5 5.5l9 9M14.5 5.5l-9 9" />);
 export const StepIcon = icon(<path d="M5 4l8 6-8 6zM16 4v12" />);
 export const ResetIcon = icon(<path d="M4 10a6 6 0 1 0 2-4.5M4 3v3.5h3.5" />);
 export const HomeIcon = icon(<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4M8 10h4M10 8v4" />);
