@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 
 /**
  * Fetch something repeatedly while `key` is set. The next request starts only after the previous
@@ -11,10 +11,9 @@ export function usePolling<T>(
   interval: number,
 ): T | null {
   const [result, setResult] = useState<{ key: string; value: T } | null>(null);
-  const latest = useRef(fetcher);
-  useEffect(() => {
-    latest.current = fetcher;
-  });
+  // The fetcher of the latest render is the one asked, without starting the polling again
+  // each time a caller hands over a new function.
+  const fetchNow = useEffectEvent(fetcher);
   useEffect(() => {
     if (key === null) return;
     const abort = new AbortController();
@@ -22,7 +21,7 @@ export function usePolling<T>(
     const poll = async () => {
       if (!document.hidden) {
         try {
-          const value = await latest.current(abort.signal);
+          const value = await fetchNow(abort.signal);
           if (!abort.signal.aborted) setResult({ key, value });
         } catch {
           // Keep the last good result; the connection banner reports outages.

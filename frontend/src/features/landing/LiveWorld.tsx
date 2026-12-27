@@ -3,7 +3,7 @@
  * released when it closes. Everything the sentence says is read from the frames of that
  * session. It runs while somebody can see it and waits while nobody can.
  */
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
 import { PauseIcon, PlayIcon } from '../../components/ui/icons';
@@ -70,19 +70,18 @@ export function LiveWorld({ children, actions }: { children: ReactNode; actions:
   const [wanted, setWanted] = useState(() => !prefersStillness());
 
   const status = sim.live?.status ?? sim.summary?.status ?? null;
-  const controls = useRef(sim);
-  useEffect(() => {
-    controls.current = sim;
-  });
+  const play = useEffectEvent(() => sim.play());
+  const pause = useEffectEvent(() => sim.pause());
+  const openAnother = useEffectEvent(() => sim.choosePreset(PRESET));
   const run = wanted && watching;
   useEffect(() => {
-    if (run && status === 'paused') controls.current.play();
-    else if (!run && status === 'running') controls.current.pause();
+    if (run && status === 'paused') play();
+    else if (!run && status === 'running') pause();
   }, [run, status]);
   // The engine was restarted, or dropped a world nobody was watching: open another.
   const gone = sim.error === GONE;
   useEffect(() => {
-    if (gone) controls.current.choosePreset(PRESET);
+    if (gone) openAnother();
   }, [gone]);
 
   const alive = status === 'running' || status === 'paused';

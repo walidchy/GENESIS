@@ -4,7 +4,7 @@
  * follow with and does not draw remembered places on the ground; the inspector's own memory
  * map still shows them.
  */
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
 
 import type { Frame, MemoryReport, WorldSummary } from '../../types/api';
 import type { ColorMode } from './scene/colors';
@@ -62,12 +62,13 @@ export function WorldView(props: WorldViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<WorldScene | null>(null);
   const [flat, setFlat] = useState(() => !acceleratedGraphics());
-  const callbacks = useRef({ onSelect, onPlace, onFlat });
+  // The scene is built once and outlives many renders of the page: what it reports goes to
+  // the callbacks of the latest one.
+  const select = useEffectEvent(onSelect);
+  const place = useEffectEvent(onPlace);
+  const tellFlat = useEffectEvent((now: boolean) => onFlat?.(now));
   useEffect(() => {
-    callbacks.current = { onSelect, onPlace, onFlat };
-  }, [onSelect, onPlace, onFlat]);
-  useEffect(() => {
-    callbacks.current.onFlat?.(flat);
+    tellFlat(flat);
   }, [flat]);
 
   // A graphics reset takes the context away in the middle of a session. The flat map takes
@@ -89,8 +90,8 @@ export function WorldView(props: WorldViewProps) {
       .then(({ WorldScene }) => {
         if (cancelled || !containerRef.current) return;
         created = new WorldScene(containerRef.current, {
-          onSelect: (id) => callbacks.current.onSelect(id),
-          onPlace: (x, y) => callbacks.current.onPlace(x, y),
+          onSelect: (id) => select(id),
+          onPlace: (x, y) => place(x, y),
           level: fixedLevel(),
           reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           vista,
