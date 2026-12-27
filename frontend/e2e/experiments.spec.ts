@@ -101,7 +101,8 @@ test('an experiment is designed, run on several seeds, read and exported', async
   await expect(list.getByRole('button', { name: new RegExp(NAME) })).toBeVisible();
   await list.getByRole('button', { name: new RegExp(NAME) }).click();
   await expect(page.getByRole('heading', { name: 'What the runs show' })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete it' }).click();
   await expect(list.getByRole('button', { name: new RegExp(NAME) })).toHaveCount(0);
 });
 
@@ -148,7 +149,8 @@ test('a design file is accepted, a broken one is explained, and a rerun repeats 
     await expect(page.getByRole('table').first().getByRole('row')).toHaveCount(3);
     const link = page.getByRole('link', { name: 'One row per run (CSV)' });
     const table = await (await page.request.get((await link.getAttribute('href')) ?? '')).text();
-    await page.getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete it' }).click();
     await expect(list.getByRole('button', { name: /From a file/ })).toHaveCount(0);
     return table;
   };

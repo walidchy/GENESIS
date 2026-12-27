@@ -43,6 +43,8 @@ const ASSUMPTION_TONE: Record<Assumption['status'], 'neutral' | 'moss' | 'ember'
 const SELECT =
   'h-9 rounded-md border border-abyss-500 bg-abyss-800 px-2 text-sm text-mist-50 hover:border-abyss-400';
 
+const ASKING = 'flex basis-full flex-wrap items-center gap-2 text-xs text-mist-200';
+
 function testLine(test: TestResult): string {
   const df = test.df.length ? `(${test.df.map((d) => formatValue(d)).join(', ')})` : '';
   const effect =
@@ -66,6 +68,8 @@ export function ResultView({
   const [alpha, setAlpha] = useState(0.05);
   const [paired, setPaired] = useState(false);
   const [seriesKey, setSeriesKey] = useState('population');
+  // Deleting is asked twice, in place: one click used to remove an experiment and every run.
+  const [asking, setAsking] = useState(false);
   const canCompare = Boolean(result) && spec.conditions.length > 1 && spec.seeds.length > 1;
   const pairable = spec.conditions.length === 2;
   const report = usePolling(
@@ -520,9 +524,22 @@ export function ResultView({
               >
                 Full record (JSON)
               </a>
-              <Button size="sm" variant="danger" onClick={onDelete}>
-                Delete
-              </Button>
+              {asking ? (
+                <p role="group" aria-label="Delete this experiment" className={ASKING}>
+                  Delete this experiment and its {detail.runs_total} runs? They cannot be brought
+                  back.
+                  <Button size="sm" variant="danger" onClick={onDelete}>
+                    Delete it
+                  </Button>
+                  <Button size="sm" variant="ghost" autoFocus onClick={() => setAsking(false)}>
+                    Keep it
+                  </Button>
+                </p>
+              ) : (
+                <Button size="sm" variant="danger" onClick={() => setAsking(true)}>
+                  Delete
+                </Button>
+              )}
             </div>
           </footer>
         </>

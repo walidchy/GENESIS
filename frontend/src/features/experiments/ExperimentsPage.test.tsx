@@ -306,6 +306,27 @@ describe('ExperimentsPage', () => {
     expect(screen.getByLabelText('Ticks per run')).not.toBeInvalid();
   });
 
+  it('asks before it deletes an experiment, and keeps it when told to', async () => {
+    stubApi([BRIEF]);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Food supply/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    const deleted = () =>
+      vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'DELETE').length;
+    expect(screen.getByRole('group', { name: 'Delete this experiment' })).toHaveTextContent(
+      /and its \d+ runs\? They cannot be brought back\./,
+    );
+    expect(deleted()).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(deleted()).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete it' }));
+    await waitFor(() => expect(deleted()).toBe(1));
+  });
+
   it('shows a finished experiment with its interpretation and cautions', async () => {
     stubApi([BRIEF]);
     renderPage();
