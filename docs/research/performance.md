@@ -203,6 +203,21 @@ on by itself, one run of twelve seconds read 14 to 32 engine ticks per second wi
 (25 on average, 32 to 39 pictures per second) and 47 to 73 with the flat map (65 on average).
 What takes the difference was not investigated.
 
+The flat map had a waste of its own: it drew the whole world at every refresh of the screen,
+whether or not a frame had arrived. It now draws only when the picture would differ. In Edge
+started with `--disable-gpu`, at 1440 × 900 against the development server, ten seconds each
+and one run of each:
+
+| The flat map | Pictures per second | Main thread busy |
+|---|---:|---:|
+| Before, world paused | 60.1 | 28.0% |
+| Before, world running | 60.1 | 28.3% |
+| Now, world paused | 0.0 | 7.4% |
+| Now, world running | 21.5 | 17.7% |
+
+Both running worlds went from about tick 30 to tick 330 in those ten seconds, so the engine
+was not what the saving bought here; the page's own thread was.
+
 ## A page slower than the stream
 
 A page that could not keep up with thirty frames a second used to fall behind the engine, and
