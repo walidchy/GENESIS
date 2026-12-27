@@ -44,7 +44,7 @@ export function LandingPage() {
   return (
     <>
       <SiteHeader />
-      <main>
+      <main id="content">
         <LiveWorld
           actions={
             <>
@@ -94,7 +94,7 @@ export function LandingPage() {
                     rel="noreferrer"
                     className="mt-3 inline-block text-sm text-mist-200 underline decoration-abyss-400 underline-offset-4 transition-colors hover:text-mist-50 hover:decoration-mist-300"
                   >
-                    Read the note
+                    Read the note<span className="sr-only">: {finding.question}</span>
                   </a>
                 </div>
                 <div className="lg:col-span-4">

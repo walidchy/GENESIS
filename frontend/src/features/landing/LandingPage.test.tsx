@@ -143,13 +143,16 @@ describe('LandingPage', () => {
     for (const finding of FINDINGS) {
       expect(within(measured).getByRole('heading', { name: finding.question })).toBeInTheDocument();
     }
-    const notes = within(measured).getAllByRole('link', { name: 'Read the note' });
-    expect(notes.map((link) => link.getAttribute('href'))).toEqual(
-      FINDINGS.map(
-        (finding) =>
-          `https://github.com/walidchy/GENESIS/blob/main/docs/research/${finding.slug}.md`,
-      ),
-    );
+    // Each link says which note it opens: a list of links read out as seven times
+    // "Read the note" tells nobody where any of them leads.
+    for (const finding of FINDINGS) {
+      expect(
+        within(measured).getByRole('link', { name: `Read the note: ${finding.question}` }),
+      ).toHaveAttribute(
+        'href',
+        `https://github.com/walidchy/GENESIS/blob/main/docs/research/${finding.slug}.md`,
+      );
+    }
 
     const tick = screen.getByRole('region', { name: 'One tick of the world' });
     const steps = within(tick).getAllByRole('listitem');
