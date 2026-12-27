@@ -28,4 +28,15 @@ export default tseslint.config(
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // The tools around the application. They run in Node, report by printing, and hand
+    // functions to a page that run there, among the globals of a browser.
+    extends: [js.configs.recommended],
+    files: ['**/*.{js,mjs}'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'module',
+      globals: { ...globals.node, ...globals.browser },
+    },
+  },
 );
