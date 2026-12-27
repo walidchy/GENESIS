@@ -36,7 +36,8 @@ grazers, a long drought, a mass extinction, brains that start random, organisms 
 during life. Play, pause, step one tick at a time, change the speed (the page shows the speed
 the machine really reaches), colour the organisms by species, energy, diet, health,
 generation or memory, and cause a drought, a bloom, a heatwave, a cold snap, a meteor or a
-migration yourself.
+migration yourself. The home page already runs a world when it opens; the lab carries on with
+that one, at the tick it has reached.
 
 The world is drawn in 3D with Three.js. A browser without graphics acceleration is given the
 same laboratory on a flat map, with the same colours, selection and events: drawn in software,
