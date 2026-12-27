@@ -17,7 +17,8 @@ export interface StripRow {
 }
 
 const ROW = 46;
-const PAD = { left: 10, right: 18, top: 6, bottom: 26 };
+// Room on both sides for half of the label under the first and the last line of the grid.
+const PAD = { left: 22, right: 22, top: 6, bottom: 26 };
 
 export function StripPlot({
   rows,
