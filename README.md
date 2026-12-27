@@ -23,18 +23,18 @@ inferential statistics.
 > comes from the simulation.
 
 <p align="center">
-  <a href="docs/film/genesis.mp4">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/landing.png" />
-      <img src="docs/film/genesis.webp" alt="The live laboratory in motion: the camera turns around an island of organisms in the sea, and a meteor falls on it" width="900" />
-    </picture>
-  </a>
-  <br />
-  <a href="docs/film/genesis.mp4">Watch the film</a>: 54 seconds, captioned, no sound, recorded from the
-  running application.
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/landing.png" />
+    <img src="docs/film/genesis.webp" alt="The live laboratory in motion: the camera turns around an island of organisms in the sea, and a meteor falls on it" width="900" />
+  </picture>
 </p>
 
 ## What you can do with it
+
+The whole tour in 54 seconds, captioned and without sound. It was recorded from the running
+application; the file is [`docs/film/genesis.mp4`](docs/film/genesis.mp4).
+
+https://github.com/user-attachments/assets/1545fddf-256b-4e4f-99b0-bb8d0bc2b10f
 
 ### Watch a world live
 
