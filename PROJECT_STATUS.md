@@ -13,17 +13,16 @@ All on the target laptop (Windows 11, Intel Core i5 12th gen, 16 GB, no dedicate
 
 | Check | Command | Result |
 |---|---|---|
-| Backend tests | `python -m pytest -q` | 646 passed in 3 min 25 s |
+| Backend tests | `python -m pytest -q` | 648 passed in 1 min 3 s |
 | Backend lint and format | `ruff check .`, `ruff format --check .` | clean |
 | Frontend format, types, lint | `prettier --check .`, `tsc -b --noEmit`, `eslint .` | clean |
-| Frontend unit tests | `npm run test` | 187 passed in 27 files |
+| Frontend unit tests | `npm run test` | 193 passed in 27 files |
 | Frontend build | `npm run build` | succeeds |
 | Browser tests, with the graphics card | `npm run e2e` | 16 passed, 1 skipped (the software-only test) |
 | Browser tests, without acceleration | `GENESIS_E2E_SOFTWARE=1`, same build | 16 passed, 1 skipped (the lost-context test) |
 | Continuous integration | GitHub Actions on `main` | all four jobs green: Python 3.11, Python 3.13, frontend, browser tests on Linux |
 
-The backend was last changed in the commit the 646 tests ran on. The browser tests start
-their own engine on port 8791 with an empty data folder.
+The browser tests start their own engine on port 8791 with an empty data folder.
 
 ## The audit of 2026-12-27
 
