@@ -4,6 +4,10 @@
  * keeps drawing without re-rendering on every frame message. The ground is painted once per
  * world. It shows positions, the chosen colour mode and the selection, and takes clicks that
  * select an organism or place an event.
+ *
+ * The loop looks at every refresh of the screen and draws only when the picture would differ:
+ * a new frame, another look, another size. A browser that is given this map draws in software,
+ * and a paused world would otherwise cost it sixty identical pictures a second.
  */
 import { useEffect, useRef } from 'react';
 
@@ -12,6 +16,24 @@ import { drawWorld, groundAt, organismAt, paintBiomes, type Look } from './rende
 
 /** Space the page's header takes above the map, in pixels. */
 const HEADER = 76;
+
+/** What the canvas shows now, to tell whether drawing again would change anything. */
+interface Drawn {
+  frame: Frame;
+  biomes: HTMLCanvasElement;
+  look: Partial<Look> | undefined;
+  width: number;
+  height: number;
+}
+
+function sameLook(a: Partial<Look> | undefined, b: Partial<Look> | undefined): boolean {
+  return (
+    a?.mode === b?.mode &&
+    a?.slots === b?.slots &&
+    a?.selected === b?.selected &&
+    a?.sight === b?.sight
+  );
+}
 
 export function WorldCanvas({
   world,
@@ -51,6 +73,7 @@ export function WorldCanvas({
   useEffect(() => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     let raf = 0;
+    let drawn: Drawn | null = null;
     const render = () => {
       raf = requestAnimationFrame(render);
       const canvas = canvasRef.current;
@@ -60,6 +83,17 @@ export function WorldCanvas({
       if (!canvas || !container || !world || !biomes || !frame) return;
       const box = { width: container.clientWidth, height: container.clientHeight };
       if (box.width === 0 || box.height === 0) return;
+      const look = lookRef.current;
+      if (
+        drawn &&
+        drawn.frame === frame &&
+        drawn.biomes === biomes &&
+        drawn.width === box.width &&
+        drawn.height === box.height &&
+        sameLook(drawn.look, look)
+      ) {
+        return;
+      }
       if (
         canvas.width !== Math.round(box.width * dpr) ||
         canvas.height !== Math.round(box.height * dpr)
@@ -70,7 +104,9 @@ export function WorldCanvas({
         canvas.style.height = `${box.height}px`;
       }
       const ctx = canvas.getContext('2d');
-      if (ctx) drawWorld(ctx, world, frame, biomes, box, dpr, lookRef.current);
+      if (!ctx) return;
+      drawWorld(ctx, world, frame, biomes, box, dpr, look);
+      drawn = { frame, biomes, look, ...box };
     };
     raf = requestAnimationFrame(render);
     return () => cancelAnimationFrame(raf);
